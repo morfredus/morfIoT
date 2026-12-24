@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [semantic versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-24
+
+### Fixed
+
+- Crash on Linux when the X-Sense base station said goodbye to the local MQTT server, or when a
+  connection was refused: the client was destroyed while still in use.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added

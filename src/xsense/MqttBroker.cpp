@@ -81,6 +81,9 @@ void MqttBroker::accept() {
         c->silence->start(10000);   // delai pour se presenter
         connect(c->silence, &QTimer::timeout, socket, &QTcpSocket::abort);
         connect(socket, &QTcpSocket::readyRead, this, [this, c]() { consume(c); });
+        // Differe (Qt::QueuedConnection) : sous Linux, disconnectFromHost() peut
+        // signaler la coupure pendant que handle() ou consume() utilisent encore
+        // `c`, qui serait alors detruit sous leurs pieds.
         connect(socket, &QTcpSocket::disconnected, this, [this, c]() {
             --m_open;
             if (c->authenticated)
@@ -89,7 +92,7 @@ void MqttBroker::accept() {
                 emit message(c->willTopic, c->willPayload);
             c->socket->deleteLater();
             delete c;
-        });
+        }, Qt::QueuedConnection);
     }
 }
 
