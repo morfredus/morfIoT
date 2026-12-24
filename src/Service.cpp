@@ -5,6 +5,7 @@
  */
 
 #include "morfiot/Service.h"
+#include "Alerts.h"
 #include "morfiot/HttpServer.h"
 #include "morfiot/Hub.h"
 #include "morfiot/Paths.h"
@@ -50,6 +51,14 @@ Service::Service(ServiceConfig config, QObject* parent)
         const bool linked = cloud->status().data.value("configured").toBool();
         m_hub->add(new XSenseLocal(cloud, linked, state.absolutePath(),
                                    static_cast<quint16>(x.value("mqtt_port").toInt(1883))));
+    }
+
+    if (m_config.alerts.value("enabled").toBool(true)) {
+        Hub* hub = m_hub;
+        auto* alerts = new Alerts([hub]() { return hub->devicesJson({}, {}); },
+                                  state.filePath("alerts.json"),
+                                  m_config.alerts.value("url").toString(), this);
+        alerts->start(m_config.beaconUdpPort);
     }
 
     m_http = new HttpServer(m_config, m_hub, state.filePath("http.port"), this);

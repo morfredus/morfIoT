@@ -127,3 +127,4 @@ form input { margin: 0 0.3rem 0.4rem 0; }
 a { color: var(--accent); }
 code { color: var(--accent); }
 [hidden] { display: none !important; }
+.snapshot { display: block; width: 100%; border-radius: 8px; }

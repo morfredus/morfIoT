@@ -132,6 +132,19 @@ int main(int argc, char** argv) {
     spin(300);
     r = x.read({d}).value("d1");
     CHECK(!r.ok && r.error.startsWith("base hors ligne"));
+    // Depart sans testament (la base ne previent pas) : les valeurs gardees en
+    // memoire ne comptent plus, pour que le cloud reprenne la main.
+    QTcpSocket back;
+    back.connectToHost(QHostAddress::LocalHost, x.mqttPort());
+    CHECK(back.waitForConnected(2000));
+    CHECK(exchange(back, connectPacket(password)) == QByteArray("\x20\x02\x00\x00", 4));
+    back.write(packet(0x30, str("xsense/sbs50/SBS50AB12/availability") + "online"));
+    spin(200);
+    CHECK(x.read({d}).value("d1").ok);
+    back.write(packet(0xE0, {}));
+    spin(300);
+    r = x.read({d}).value("d1");
+    CHECK(!r.ok && r.error.startsWith("base deconnectee"));
     std::printf("xsense local: OK\n");
     return 0;
 }

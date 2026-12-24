@@ -137,8 +137,15 @@ void Hub::refresh(Slot& slot) {
                      event("alarm", d->ref, {});
                  if (!d->reachable)
                      event("reachable", d->ref, {});
-                 else if (d->state != r.state)
-                     event("state", d->ref, {});
+                 else {
+                     // L'adresse d'une vignette est re-signee a chaque lecture :
+                     // ce n'est pas un changement d'etat.
+                     QJsonObject before = d->state, after = r.state;
+                     before.remove(QStringLiteral("image"));
+                     after.remove(QStringLiteral("image"));
+                     if (before != after)
+                         event("state", d->ref, {});
+                 }
                  d->reachable = true;
                  d->error.clear();
                  d->state = r.state;

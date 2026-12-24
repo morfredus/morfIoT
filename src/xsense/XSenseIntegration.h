@@ -30,6 +30,12 @@ public:
     XSenseIntegration(QString stateFile, QString apiBase, QString cognitoBase = {},
                       QString shadowBase = {}, QObject* parent = nullptr);
 
+    // Adresses du service video, remplacees par les seuls tests.
+    void setCameraEndpoints(const QString& ipc, const QString& addx) {
+        m_ipcBase = ipc;
+        m_addxBase = addx;
+    }
+
     QString name() const override { return QStringLiteral("xsense"); }
     Result  setup(const QJsonObject& request) override;
     Result  status() const override;
@@ -50,15 +56,28 @@ private:
     // Etat rapporte d'un "shadow" ; vide avec *missing si la page n'existe pas.
     QJsonObject shadow(const QString& region, const QString& thing, const QString& page,
                        bool* missing, QString* error);
+    // Cameras (XSenseCamera.cpp).
+    struct CameraToken { QString value, country, language; };
+    bool        cameraToken(const QString& node, QString* error);
+    QJsonObject cameraCall(const QString& node, const QString& endpoint, QJsonObject body,
+                           QString* error);
+    void        findCameras(const QStringList& nodes, QVector<Found>* out);
+    void        readCameras(const QVector<Device>& cameras, QHash<QString, Reading>* out);
     HttpReply   send(const QByteArray& method, const QNetworkRequest& request,
                      const QByteArray& body = {});
 
     QString    m_stateFile, m_apiBase, m_cognitoBase, m_shadowBase;
     QString    m_email, m_refresh, m_userId;
+    // Version de l'application X-Sense imitee. La session est liee a son
+    // identifiant client : un compte relie en "1220" le reste (capteurs) tant
+    // qu'il n'est pas relie de nouveau ; la video n'accepte que "1400".
+    QString    m_app = QStringLiteral("1400");
     QString    m_clientId, m_region, m_pool, m_access;
     QByteArray m_clientSecret, m_keyId, m_secretKey, m_sessionToken;
     qint64     m_accessUntil = 0, m_keysUntil = 0;
     QNetworkAccessManager* m_nam = nullptr;
+    QString    m_ipcBase = QStringLiteral("https://ipc.x-sense-iot.com"), m_addxBase;
+    QHash<QString, CameraToken> m_cameraTokens;
 };
 
 } // namespace morfiot

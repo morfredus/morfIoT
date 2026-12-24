@@ -2,7 +2,7 @@
 
 *Lire dans une autre langue : [English](README.md) · **Français** (ce document).*
 
-[![Version](https://img.shields.io/badge/version-0.3.1-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.0-blue)](CHANGELOG.md)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
 ![Qt](https://img.shields.io/badge/Qt-6-41CD52?logo=qt)
 ![Build](https://img.shields.io/badge/CMake-3.21+-064F8C?logo=cmake)
@@ -25,6 +25,7 @@ Il communique, il n'automatise pas : ni scénarios, ni plannings, ni règles.
 | Philips Hue (API locale v2) | lampes du pont | non |
 | tado V3 et X (cloud) | thermostats par zone ou pièce | tado X : découverte |
 | X-Sense (local via la base SBS50, cloud en complément) | capteurs, lecture seule | STH51, XS01-M, SWS0A |
+| Caméras X-Sense (cloud seulement) | dernière vignette et mouvements, sans direct | à batterie et panneau solaire |
 
 Matter n'est pas géré. Chaque intégration est testée contre un faux appareil :
 cela prouve la logique, pas le comportement d'un firmware réel.
@@ -53,9 +54,28 @@ Ouvrir ensuite `http://<machine>:8796/`, onglet **Intégrations** :
 - **Tado** : **Relier le compte**, autoriser sur la page de Tado, confirmer.
 - **X-Sense, en local** (base SBS50) : dans l'application X-Sense, réglages de la base, « Connect to
   Home Assistant », saisir l'adresse IP, le port, l'utilisateur et le mot de passe affichés par la
-  carte X-Sense. Puis **Découvrir**. Aucun compte n'est nécessaire pour ce que la base publie.
+  carte X-Sense. Puis **Découvrir**. Aucun compte n'est nécessaire pour ce que la base publie. La base retient
+  l'adresse saisie : la réserver pour l'hôte dans la box. Si elle change quand même, la base est
+  perdue jusqu'à la nouvelle saisie, et le cloud (compte relié) continue de donner les mesures.
 - **X-Sense, par le cloud** (le reste) : adresse et mot de passe du compte, **Relier le compte**, puis **Découvrir**. Le mot
   de passe n'est pas enregistré. Préférer un compte dédié avec lequel la maison est partagée.
+
+## Caméras
+
+Après **Relier le compte** X-Sense, **Découvrir** propose aussi les caméras (un compte relié avant
+la 0.5.0 doit l'être de nouveau). Chaque fiche montre la
+dernière image enregistrée par X-Sense, l'heure du dernier mouvement, le nombre sur 24 heures et la
+pile. Tout vient du cloud X-Sense : aucun flux local n'existe, et il n'y a pas de direct. Ces
+lectures ne réveillent pas la caméra. L'adresse de l'image est temporaire et signée ; elle est lue
+directement par le navigateur.
+
+## Alertes
+
+Quand un morfNotify est présent sur le réseau, morfIoT lui signale, pour les capteurs seulement :
+alarme (fumée, eau) et fin d'alarme, pile faible, défaut, fin de vie, et capteur muet depuis 30
+minutes. Chaque fait est signalé une fois, avec les destinations par défaut de morfNotify. Sans
+morfNotify rien ne bloque : l'alerte part dès qu'il répond. `"alerts": {"enabled": false}` les
+coupe. Les alertes propres à l'application X-Sense restent à conserver.
 
 ## Limites
 

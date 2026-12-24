@@ -61,6 +61,13 @@ int main(int argc, char** argv) {
     CHECK(!x.setup({{"email", "a@b.c"}}).ok);
     CHECK(x.setup({{"email", "a@b.c"}, {"password", "motdepasse"}}).ok);
     CHECK(x.status().data.value("configured").toBool());
+    CHECK(!x.status().data.value("relink").toBool());
+    CHECK(cloud.seen.join('\n').contains("\"appCode\":\"1400\""));
+    // Compte relie par une version precedente : capteurs gardes, cameras a relier.
+    writeSecretFile(dir.filePath("old.json"),
+                    {{"email", "a@b.c"}, {"user_id", "u1"}, {"refresh_token", "rt"}});
+    XSenseIntegration old(dir.filePath("old.json"), cloud.base(), cloud.base(), cloud.base());
+    CHECK(old.status().data.value("relink").toBool());
     CHECK(cloud.seen.join('\n').contains("PASSWORD_CLAIM_SIGNATURE"));
     CHECK(!cloud.seen.join('\n').contains("motdepasse"));
     const QByteArray stored = QJsonDocument(readJsonFile(dir.filePath("xsense.json"))).toJson();
@@ -87,6 +94,31 @@ int main(int argc, char** argv) {
     CHECK(!read.value("T1").state.value("alarm").toBool());
     CHECK(!read.value("O1").ok);
     CHECK(cloud.seen.join('\n').count("GET /things/") == 1);   // un appel par station
+    // --- Cameras : jeton video, liste, derniers mouvements -----------------------
+    x.setCameraEndpoints(cloud.base(), cloud.base());
+    cloud.routes["POST /ipc"] = R"({"reCode":200,"reData":{"token":"vt","countryNo":"33","language":"fr"}})";
+    cloud.routes["POST /device/listuserdevices"] = R"({"result":0,"data":{"list":[{"serialNumber":"CAM1",)"
+        R"("deviceName":"Jardin","online":1,"batteryLevel":15,"thumbImgUrl":"https://img/old","thumbImgTime":100}]}})";
+    cloud.routes["POST /library/newselectlibrary/event"] = R"({"result":0,"data":{"list":[)"
+        R"({"serialNumber":"CAM1","timestamp":2000,"tags":"person","imageUrl":"https://img/new"},)"
+        R"({"serialNumber":"CAM1","timestamp":1500,"imageUrl":"https://img/mid"},)"
+        R"({"serialNumber":"AUTRE","timestamp":9000,"imageUrl":"https://img/autre"}]}})";
+    Device cam;
+    cam.id = "c";
+    cam.nativeId = "CAM1";
+    cam.params = {{"camera", true}, {"node", "EU"}};
+    cloud.seen.clear();
+    const Reading seen = x.read({cam}).value("c");
+    CHECK(seen.ok);
+    CHECK(seen.state.value("image").toString() == "https://img/new");
+    CHECK(seen.state.value("motion").toString() == "person");
+    CHECK(seen.state.value("motion_time").toInt() == 2000);
+    CHECK(seen.state.value("motion_count").toInt() == 2);
+    CHECK(seen.state.value("battery_low").toBool());
+    CHECK(cloud.seen.join('\n').contains("\"bizCode\":\"C10101\""));
+    CHECK(cloud.seen.join('\n').count("POST /ipc") == 1);
+    cloud.routes["POST /device/listuserdevices"] = R"({"result":0,"data":{"list":[{"serialNumber":"CAM1","online":0}]}})";
+    CHECK(!x.read({cam}).value("c").ok);
     std::printf("xsense: OK\n");
     return 0;
 }

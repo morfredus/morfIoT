@@ -80,6 +80,8 @@ XSenseIntegration::XSenseIntegration(QString stateFile, QString apiBase, QString
     m_email = s.value("email").toString();
     m_refresh = s.value("refresh_token").toString();
     m_userId = s.value("user_id").toString();
+    if (!m_refresh.isEmpty())
+        m_app = s.value("app").toString(QStringLiteral("1220"));
 }
 
 HttpReply XSenseIntegration::send(const QByteArray& method, const QNetworkRequest& request,
@@ -95,8 +97,10 @@ QJsonValue XSenseIntegration::call(const QString& code, const Params& params, QS
     const bool anonymous = code == QLatin1String("101001");
     if (!anonymous && !session(error))
         return {};
-    QJsonObject body{{"clientType", "1"}, {"appVersion", "v1.22.0_20240914.1"},
-                     {"bizCode", code}, {"appCode", "1220"}};
+    const bool recent = m_app == QLatin1String("1400");
+    QJsonObject body{{"clientType", recent ? "2" : "1"},
+                     {"appVersion", recent ? "v1.40.0_20260612" : "v1.22.0_20240914.1"},
+                     {"bizCode", code}, {"appCode", m_app}};
     QByteArray signedText;
     for (const auto& p : params) {
         body[p.first] = p.second;
@@ -186,9 +190,18 @@ Result XSenseIntegration::setup(const QJsonObject& request) {
     if (email.isEmpty() || password.isEmpty())
         return Result::fail(QStringLiteral("adresse et mot de passe du compte X-Sense requis"));
     QString error;
+    // Un echec laisse la session en place telle quelle.
+    const QString previous = m_app;
+    m_app = QStringLiteral("1400");
     m_clientId.clear();
+    m_access.clear();
+    auto failed = [this, previous](const QString& why) {
+        m_app = previous;
+        m_clientId.clear();
+        return Result::fail(why);
+    };
     if (!clientInfo(&error))
-        return Result::fail(error);
+        return failed(error);
 
     auto secretHash = [this](const QString& who) {
         return QString::fromLatin1(
@@ -205,7 +218,7 @@ Result XSenseIntegration::setup(const QJsonObject& request) {
                                         {"SECRET_HASH", secretHash(email)}}}},
         &error).value("ChallengeParameters").toObject();
     if (challenge.isEmpty())
-        return Result::fail(error.isEmpty() ? QStringLiteral("reponse X-Sense inattendue") : error);
+        return failed(error.isEmpty() ? QStringLiteral("reponse X-Sense inattendue") : error);
 
     const QString userId = challenge.value("USERNAME").toString();
     const QByteArray block = challenge.value("SECRET_BLOCK").toString().toLatin1();
@@ -224,7 +237,7 @@ Result XSenseIntegration::setup(const QJsonObject& request) {
                       {"SECRET_HASH", secretHash(userId)}}}},
         &error).value("AuthenticationResult").toObject();
     if (tokens.value("RefreshToken").toString().isEmpty())
-        return Result::fail(error.isEmpty() ? QStringLiteral("connexion X-Sense refusee") : error);
+        return failed(error.isEmpty() ? QStringLiteral("connexion X-Sense refusee") : error);
 
     m_email = email;
     m_userId = userId;
@@ -232,14 +245,16 @@ Result XSenseIntegration::setup(const QJsonObject& request) {
     m_access = tokens.value("AccessToken").toString();
     m_accessUntil = epoch() + tokens.value("ExpiresIn").toInt(3600) - 60;
     m_keysUntil = 0;
-    if (!writeSecretFile(m_stateFile,
-                         {{"email", m_email}, {"user_id", m_userId}, {"refresh_token", m_refresh}}))
+    m_cameraTokens.clear();
+    if (!writeSecretFile(m_stateFile, {{"email", m_email}, {"user_id", m_userId},
+                                       {"refresh_token", m_refresh}, {"app", m_app}}))
         return Result::fail(QStringLiteral("session non enregistree : dossier d'etat en lecture seule ?"));
     return {true, {}, {{"linked", true}}};
 }
 
 Result XSenseIntegration::status() const {
-    return {true, {}, {{"configured", !m_refresh.isEmpty()}}};
+    return {true, {}, {{"configured", !m_refresh.isEmpty()},
+                       {"relink", !m_refresh.isEmpty() && m_app != QLatin1String("1400")}}};
 }
 
 // Cles temporaires pour lire les "shadows" ; renouvelees toutes les 10 minutes.
@@ -297,9 +312,15 @@ QVector<Found> XSenseIntegration::discover(QString* error) {
     QVector<Found> out;
     const QJsonArray houses =
         call(QStringLiteral("102007"), {{"utctimestamp", "0"}}, error).toArray();
+    QStringList nodes;   // regions du service video
     for (const QJsonValue h : houses) {
         const QJsonObject house = h.toObject();
         const QString region = house.value("mqttRegion").toString();
+        QString node = region.left(2).toUpper();
+        if (node != QLatin1String("EU") && node != QLatin1String("CN"))
+            node = QStringLiteral("US");
+        if (!nodes.contains(node))
+            nodes << node;
         const QJsonArray stations = call(QStringLiteral("103007"),
             {{"houseId", house.value("houseId").toString()}, {"utctimestamp", "0"}}, error)
             .toObject().value("stations").toArray();
@@ -324,6 +345,7 @@ QVector<Found> XSenseIntegration::discover(QString* error) {
                 add(stationSn, station.value("stationName").toString(), stationType);
         }
     }
+    findCameras(nodes, &out);
     return out;
 }
 
@@ -332,7 +354,12 @@ QHash<QString, Reading> XSenseIntegration::read(const QVector<Device>& devices) 
     QHash<QString, Reading> out;
     QHash<QString, QJsonObject> pages;
     QHash<QString, QString> errors;
+    QVector<Device> cameras;
     for (const Device& d : devices) {
+        if (d.params.value("camera").toBool()) {
+            cameras.push_back(d);
+            continue;
+        }
         const QString region = d.params.value("region").toString();
         const QString stationSn = d.params.value("station_sn").toString();
         const QString stationType = d.params.value("station_type").toString();
@@ -361,6 +388,8 @@ QHash<QString, Reading> XSenseIntegration::read(const QVector<Device>& devices) 
             r = translate(values, d.params.value("device_type").toString());
         out.insert(d.id, r);
     }
+    if (!cameras.isEmpty())
+        readCameras(cameras, &out);
     return out;
 }
 

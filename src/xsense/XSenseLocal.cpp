@@ -31,6 +31,7 @@ XSenseLocal::XSenseLocal(XSenseIntegration* cloud, bool cloudLinked, QString sta
                          quint16 mqttPort)
     : m_cloud(cloud), m_thread(new QThread(this)), m_stateDir(std::move(stateDir)),
       m_port(mqttPort), m_linked(cloudLinked) {
+    m_relink = m_cloud->status().data.value("relink").toBool();
     m_cloud->setParent(nullptr);
     m_cloud->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_cloud, &QObject::deleteLater);
@@ -137,6 +138,12 @@ Reading XSenseLocal::local(const Device& d) const {
     }
     if (m_stations.value(station) == "offline") {
         r.error = QStringLiteral("base hors ligne");
+        return r;
+    }
+    // Base partie (Pi qui change d'adresse, coupure) : ses dernieres valeurs ne
+    // doivent pas masquer le cloud en attendant le delai de silence.
+    if (m_broker && m_broker->clients() == 0) {
+        r.error = QStringLiteral("base deconnectee");
         return r;
     }
     if (!node->online) {
@@ -254,6 +261,7 @@ Result XSenseLocal::setup(const QJsonObject& request) {
     if (result.ok) {
         QMutexLocker lock(&m_mutex);
         m_linked = true;
+        m_relink = false;
         m_cloudAsked = 0;
     }
     return result;
@@ -273,7 +281,7 @@ Result XSenseLocal::status() const {
                      {"connected", m_broker && m_broker->clients() > 0}};
     if (!m_brokerError.isEmpty())
         mqtt["error"] = m_brokerError;
-    return {true, {}, {{"configured", m_linked}, {"mqtt", mqtt}}};
+    return {true, {}, {{"configured", m_linked}, {"relink", m_relink}, {"mqtt", mqtt}}};
 }
 
 // Le cloud donne les noms ; la base ajoute ce qu'il n'a pas rendu.

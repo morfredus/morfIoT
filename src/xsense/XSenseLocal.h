@@ -69,6 +69,7 @@ private:
     QHash<QString, QString> m_stations;    // "SBS50<serie>" -> online / offline
     QJsonObject          m_seenTopics;     // dernier message par sujet, pour le diagnostic
     bool                 m_linked;
+    bool                 m_relink = false;   // session a renouveler pour les cameras
 
     QMutex                   m_mutex;      // protege les quatre champs ci-dessous
     QHash<QString, Reading>  m_cloudCache;

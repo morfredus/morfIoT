@@ -117,6 +117,22 @@ function card(d) {
   if (s.alarm !== undefined)
     box.append(el('p', {}, el('span', { className: 'badge ' + (s.alarm ? 'err' : 'ok') },
       s.alarm ? 'ALARME' : 'pas d’alarme')));
+  if (s.image) {
+    const img = el('img', { className: 'snapshot', src: s.image, referrerPolicy: 'no-referrer',
+      alt: `Dernière image de ${d.name}` });
+    img.onerror = () => img.replaceWith(el('p', { className: 'info' }, 'Image indisponible'));
+    box.append(el('a', { href: s.image, target: '_blank', rel: 'noopener noreferrer' }, img));
+    if (s.image_time)
+      box.append(el('p', { className: 'info' },
+        `Image du ${new Date(s.image_time * 1000).toLocaleString()}`));
+  }
+  if (s.motion_count !== undefined)
+    box.append(el('p', {}, s.motion_time
+      ? `Dernier mouvement : ${new Date(s.motion_time * 1000).toLocaleString()}` +
+        (s.motion ? ` (${s.motion})` : '') + ` · ${s.motion_count} sur 24 h`
+      : 'Aucun mouvement sur 24 h'));
+  if (s.battery_percent !== undefined)
+    box.append(el('p', { className: 'info' }, `Pile : ${s.battery_percent} %`));
   if (s.co_ppm !== undefined) box.append(el('p', {}, `CO : ${s.co_ppm} ppm`));
   if (s.battery_level !== undefined)
     box.append(el('p', { className: 'info' }, `Pile : ${s.battery_level}/3`));
@@ -189,6 +205,7 @@ async function renderStatus() {
       node.textContent = i.configured
         ? 'Configuré' + (i.keys ? ` (${i.keys} clés)` : '')
         : 'Pas encore configuré';
+    if (node && i.relink) node.textContent += ' · pour les caméras, relier de nouveau le compte';
     if (i.mqtt) {
       const m = i.mqtt;
       $('#mqtt').textContent = m.error || [

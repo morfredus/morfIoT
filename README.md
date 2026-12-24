@@ -2,7 +2,7 @@
 
 *Read in another language: **English** (this document) · [Français](README.fr.md).*
 
-[![Version](https://img.shields.io/badge/version-0.3.1-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.0-blue)](CHANGELOG.md)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
 ![Qt](https://img.shields.io/badge/Qt-6-41CD52?logo=qt)
 ![Build](https://img.shields.io/badge/CMake-3.21+-064F8C?logo=cmake)
@@ -44,6 +44,17 @@ sudo ./service.py install
 Then open `http://<machine>:8796/`, tab **Intégrations**: import Tuya local keys, pair the Hue
 bridge after pressing its button, link a Tado account, point the X-Sense SBS50 base at morfIoT's MQTT server (values shown in the X-Sense card),
 optionally link an X-Sense account (the password is not stored).
+
+## Cameras
+
+X-Sense cameras are read through the X-Sense cloud: latest thumbnail, last motion, 24 h count and
+battery. No local stream exists and there is no live view; reading does not wake the camera.
+
+## Alerts
+
+When a morfNotify is on the network, morfIoT reports sensor alarms (and their end), low battery,
+fault, end of life and a sensor silent for 30 minutes. Each fact is reported once. Without
+morfNotify nothing blocks. `"alerts": {"enabled": false}` turns them off.
 
 ## Limits
 

@@ -48,6 +48,8 @@ endif()
 # --- Bibliotheque ---------------------------------------------------------
 add_library(morfIoT STATIC
     src/Hub.cpp
+    src/Alerts.cpp                        # alertes vers morfNotify
+    src/Alerts.h
     src/HttpServer.cpp
     src/Service.cpp
     src/Paths.cpp                         # resolution des emplacements (doctrine FILESYSTEM.md)
@@ -60,6 +62,7 @@ add_library(morfIoT STATIC
     src/xsense/XSenseCrypto.cpp
     src/xsense/XSenseIntegration.cpp
     src/xsense/XSenseLocal.cpp
+    src/xsense/XSenseCamera.cpp
     src/xsense/MqttBroker.cpp
     include/morfiot/Device.h
     include/morfiot/Hub.h
@@ -103,10 +106,11 @@ morf_record_target_build(morfiot "morfIoT")
 # --- Tests : boucle locale uniquement, aucun appareil reel ------------------
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()
-    foreach(t origin-check model integrations xsense xsense-local)
+    foreach(t origin-check model integrations xsense xsense-local alerts)
         string(REPLACE "-" "_" tname "morfiot_${t}_test")
         add_executable(${tname} test/${t}-test.cpp)
         target_link_libraries(${tname} PRIVATE morfIoT::morfIoT)
+        target_include_directories(${tname} PRIVATE src)
         add_test(NAME ${t} COMMAND ${tname})
     endforeach()
 endif()

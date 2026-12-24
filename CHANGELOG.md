@@ -3,6 +3,30 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [semantic versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-24
+
+### Added
+
+- X-Sense cameras, through the X-Sense cloud: latest thumbnail, last detected motion and count over
+  24 hours, battery level. No live view, and no call wakes a camera. An account linked by an
+  earlier version keeps its sensors but must be linked again for the cameras.
+
+## [0.4.0] - 2026-12-24
+
+### Added
+
+- Sensor alerts through morfNotify (found by its `notification` capability): smoke or water alarm
+  and its end, low battery, fault, end of life, and a sensor silent for 30 minutes. New
+  `alerts` section in the configuration.
+
+## [0.3.2] - 2026-12-24
+
+### Fixed
+
+- X-Sense: as soon as the base station is disconnected from the local MQTT server, its last local
+  values no longer hide the cloud ones (they could for up to 35 minutes, for instance after the
+  host changed IP address).
+
 ## [0.3.1] - 2026-12-24
 
 ### Fixed

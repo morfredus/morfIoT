@@ -35,6 +35,7 @@ struct ServiceConfig {
     // Reglages propres a chaque integration : { "tuya": {"enabled": true}, ... }.
     // Une integration absente est activee.
     QJsonObject integrations;
+    QJsonObject alerts;          // {"enabled": true, "url": ""} : vers morfNotify
 
     bool enabled(const QString& name) const {
         return integrations.value(name).toObject().value("enabled").toBool(true);
@@ -53,6 +54,7 @@ struct ServiceConfig {
         if (beacon.contains("interval_ms")) c.beaconIntervalMs = beacon.value("interval_ms").toInt(c.beaconIntervalMs);
 
         c.integrations = root.value("integrations").toObject();
+        c.alerts = root.value("alerts").toObject();
         return c;
     }
 };
