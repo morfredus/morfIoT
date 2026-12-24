@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>morfIoT</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="wrap">
+<header class="site-hdr">
+  <span class="site-name">morfIoT</span><span class="site-ver" id="version"></span>
+  <span class="site-tag" id="message" role="status"></span>
+</header>
+<nav>
+  <button data-tab="devices" class="on">Équipements</button>
+  <button data-tab="integrations">Intégrations</button>
+  <button data-tab="events">Événements</button>
+</nav>
+
+<main id="devices"></main>
+
+<main id="integrations" hidden>
+  <section class="card">
+    <h2>Tuya</h2>
+    <p>Coller le contenu du <code>devices.json</code> de tinytuya, ou les lignes
+       <code>keys\…=…</code> du <code>settings.ini</code> de LanAtlas.</p>
+    <p class="status" data-status="tuya"></p>
+    <textarea id="tuya-keys" rows="5" aria-label="Local keys Tuya"></textarea>
+    <p><button id="tuya-import">Importer les clés</button>
+       <button data-discover="tuya">Découvrir</button></p>
+    <div data-found="tuya"></div>
+  </section>
+  <section class="card">
+    <h2>Philips Hue</h2>
+    <p>Presser le bouton du pont, puis appairer dans les 30 secondes.</p>
+    <p class="status" data-status="hue"></p>
+    <p><input id="hue-host" placeholder="Adresse du pont" aria-label="Adresse du pont">
+       <button id="hue-pair">Appairer</button> <button data-discover="hue">Découvrir</button></p>
+    <div data-found="hue"></div>
+  </section>
+  <section class="card">
+    <h2>Tado</h2>
+    <p>Relier le compte, autoriser sur la page de Tado, puis confirmer ici.
+       Quota serré : les zones sont relues toutes les 30 minutes.</p>
+    <p class="status" data-status="tado"></p>
+    <p><button id="tado-link">Relier le compte</button>
+       <button id="tado-confirm">J'ai autorisé</button>
+       <button data-discover="tado">Découvrir</button></p>
+    <p id="tado-url"></p>
+    <div data-found="tado"></div>
+  </section>
+  <section class="card">
+    <h2>Ajouter un appareil Tuya à la main</h2>
+    <form id="manual">
+      <input name="native_id" placeholder="Device ID" required aria-label="Device ID">
+      <input name="ip" placeholder="Adresse IP" aria-label="Adresse IP">
+      <input name="local_key" placeholder="Local key" type="password" aria-label="Local key">
+      <input name="name" placeholder="Nom" aria-label="Nom">
+      <input name="room" placeholder="Pièce" aria-label="Pièce">
+      <button>Ajouter</button>
+    </form>
+  </section>
+</main>
+
+<main id="events" hidden><section class="card"><ul id="event-list"></ul></section></main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "app_name": "morfIoT",
+  "http_port": 8796,
+  "bind_address": "0.0.0.0",
+  "beacon": { "enabled": true, "udp_port": 45454, "interval_ms": 15000 },
+  "integrations": {
+    "tuya": { "enabled": true },
+    "hue": { "enabled": true },
+    "tado": { "enabled": true }
+  }
+}

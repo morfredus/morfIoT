@@ -1,0 +1,46 @@
+{
+  "_comment": "Deployment facts for this project, read by morfdeploy. The four install steps live in one place for the whole parc; this file states only what is specific to this service. Adding a platform never touches this file.",
+  "service_name": "morfiot",
+  "display_name": "morfIoT",
+  "description": "Communicates with the connected objects of the home, whatever their vendor",
+  "binary": "morfiot",
+  "_comment_app_dir": "Where the binary and configurations are installed, per platform. Overridden by the MORF_APP_DIR environment variable, which replaces the per-project prefixes (MT_, MN_, MS_) that had already drifted apart.",
+  "app_dir": {
+    "linux": "/opt/morfiot",
+    "windows": "%ProgramData%/morfiot"
+  },
+  "_comment_configs": "Copied at install. 'overwrite' is false by default because these hold settings edited by hand on the machine. List ONLY this service's own config here. Do NOT list the shared parc file (/etc/morfsystem/morfsystem.json): it has a single owner, morfTools 'config.py shared', and is never deployed through a service (declare 'requires_shared_config' if the service needs it present).",
+  "configs": [
+    {
+      "source": "config/morfiot.example.json",
+      "dest": "morfiot.json",
+      "migrate_from": [
+        "/etc/morfiot/morfiot.json",
+        "/opt/morfiot/morfiot.json"
+      ]
+    }
+  ],
+  "_comment_requires_shared_config": "Optionnel, defaut false. Mettre a true UNIQUEMENT si le service ne peut faire son travail sans la config partagee du parc (/etc/morfsystem/morfsystem.json). morfdeploy VERIFIE alors sa presence avant d'enregistrer l'unite et refuse sinon (il ne la cree jamais : proprietaire unique = morfTools 'config.py shared'). 'morf install' la provisionne d'abord via 'config.py shared merge'. Ex. : morfMonitor (supervise le parc decrit par ce fichier). La plupart des services n'en ont pas besoin -- ne pas mettre a true par defaut.",
+  "status_url": "http://127.0.0.1:8796/status",
+  "_comment_config_dir": "La configuration vit sous /etc/morfsystem/<service> : un point d'entree UNIQUE dans /etc pour tout le parc, et non a cote du binaire dans /opt. Effacer /opt/<service> pour reinstaller proprement n'emporte donc pas les reglages.",
+  "config_dir": {
+    "linux": "/etc/morfsystem/morfiot",
+    "windows": "%ProgramData%/morfsystem/morfiot"
+  },
+  "_comment_state_dir": "L'ETAT PERSISTANT (cles, coffre, curseurs, sequences de sync, index, derniere execution) vit sous /var/lib/morfsystem/<service> : distinct de la config (/etc, admin, lecture seule) et du programme (/opt). Sous Linux, l'unite declare StateDirectory=morfsystem/<service> : systemd cree ce dossier possede par le user du service. Le service resout sa racine d'etat via $STATE_DIRECTORY (repli /var/lib/morfsystem/<service>). Ne jamais y mettre de config admin, ni mettre d'etat dans /etc (c'est ce qui rendait le coffre morfCollector inecrivable). Sauvegarder /var/lib = sauvegarder tout ce qui est vivant.",
+  "state_dir": {
+    "linux": "/var/lib/morfsystem/morfiot",
+    "windows": "%ProgramData%/morfsystem/morfiot/state"
+  },
+  "_comment_purge": "Le registre et les secrets d'appairage vivent dans l'etat.",
+  "purge": [
+    {
+      "id": "database",
+      "label": "Registre des equipements et appairages (irreversible)",
+      "destructive": true,
+      "type": "path",
+      "base": "state",
+      "paths": ["devices.json", "tuya.json", "hue.json", "tado.json", "http.port"]
+    }
+  ]
+}
