@@ -2,7 +2,7 @@
 
 *Lire dans une autre langue : [English](README.md) · **Français** (ce document).*
 
-[![Version](https://img.shields.io/badge/version-0.1.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.3.0-blue)](CHANGELOG.md)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
 ![Qt](https://img.shields.io/badge/Qt-6-41CD52?logo=qt)
 ![Build](https://img.shields.io/badge/CMake-3.21+-064F8C?logo=cmake)
@@ -23,9 +23,10 @@ Il communique, il n'automatise pas : ni scénarios, ni plannings, ni règles.
 |---|---|---|
 | Tuya (LAN, protocole 3.5) | lampes, bandes LED, prises | protocole repris de LanAtlas ; cette version, non |
 | Philips Hue (API locale v2) | lampes du pont | non |
-| Tado V3 (cloud) | thermostats par zone | non |
+| tado V3 et X (cloud) | thermostats par zone ou pièce | tado X : découverte |
+| X-Sense (local via la base SBS50, cloud en complément) | capteurs, lecture seule | non |
 
-Matter et les Tado X ne sont pas gérés. Chaque intégration est testée contre un faux appareil :
+Matter n'est pas géré. Chaque intégration est testée contre un faux appareil :
 cela prouve la logique, pas le comportement d'un firmware réel.
 
 ## Compiler
@@ -50,6 +51,11 @@ Ouvrir ensuite `http://<machine>:8796/`, onglet **Intégrations** :
   du `settings.ini` de LanAtlas), puis **Découvrir**.
 - **Hue** : presser le bouton du pont, saisir son adresse, **Appairer**.
 - **Tado** : **Relier le compte**, autoriser sur la page de Tado, confirmer.
+- **X-Sense, en local** (base SBS50) : dans l'application X-Sense, réglages de la base, « Connect to
+  Home Assistant », saisir l'adresse IP, le port, l'utilisateur et le mot de passe affichés par la
+  carte X-Sense. Puis **Découvrir**. Aucun compte n'est nécessaire pour ce que la base publie.
+- **X-Sense, par le cloud** (le reste) : adresse et mot de passe du compte, **Relier le compte**, puis **Découvrir**. Le mot
+  de passe n'est pas enregistré. Préférer un compte dédié avec lequel la maison est partagée.
 
 ## Limites
 
@@ -57,6 +63,16 @@ Ouvrir ensuite `http://<machine>:8796/`, onglet **Intégrations** :
   réseau peut commander. L'accès extérieur passe par le VPN.
 - Les consignes de chauffage sont bornées de 5 à 25 °C.
 - Tado limite les requêtes : les zones sont relues toutes les 30 minutes.
+- X-Sense en local : MQTT sans chiffrement, imposé par la base, sur le port 1883. La base répète
+  ses états toutes les 15 minutes ; un capteur muet est déclaré absent après 35 minutes. Les
+  détecteurs d'eau et les appareils Wi-Fi sans base ne passent pas par là. L'appairage des capteurs
+  reste dans l'application X-Sense.
+- Le cloud X-Sense est facultatif et relu à part : son indisponibilité ne retarde pas le local.
+- Le cloud X-Sense n'a pas d'interface officielle : l'intégration suit le projet libre
+  [python-xsense](https://github.com/theosnel/python-xsense) et peut cesser de fonctionner sans
+  préavis. Les valeurs sont relues chaque minute, ce n'est pas un dispositif d'alerte. Les caméras
+  ne sont pas gérées.
+- La page est servie en HTTP : un mot de passe saisi traverse le réseau local en clair.
 
 ## Documentation
 

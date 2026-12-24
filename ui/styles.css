@@ -78,7 +78,35 @@ nav button, main button {
   border-radius: 8px; padding: 0.5rem 0.9rem; cursor: pointer; font: inherit;
 }
 nav button.on, main button.on { background: var(--nav-on); border-color: var(--accent); }
-main button:disabled { opacity: 0.5; cursor: default; }
+main button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+
+/* Un bouton doit se voir comme un bouton et repondre au doigt. */
+main button {
+  min-height: 2.6rem; background: var(--off-bg); border-color: #ffffff33;
+  box-shadow: 0 3px 0 #00000080; transition: transform 80ms, filter 80ms, background 150ms;
+  -webkit-tap-highlight-color: transparent;
+}
+nav button:hover, main button:hover:not(:disabled) { filter: brightness(1.25); }
+nav button:active, main button:active:not(:disabled) {
+  transform: translateY(3px) scale(0.97); box-shadow: none; filter: brightness(1.6);
+}
+main button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main button.switch { min-width: 8rem; font-weight: 700; }
+main button.switch.on { background: var(--warn); border-color: var(--warn); color: #1a1000; }
+button.busy { pointer-events: none; animation: busy 0.5s ease-in-out infinite alternate; }
+@keyframes busy { to { opacity: 0.4; } }
+
+/* Le message reste visible meme quand la page a defile. */
+#message {
+  position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 1;
+  max-width: 92vw; padding: 0.5rem 1rem; border-radius: 8px;
+  background: var(--surface-2); border: 1px solid var(--accent); color: var(--text);
+}
+#message:empty { display: none; }
+#message.err { background: var(--err-bg); border-color: var(--err); color: var(--err); }
+nav.sub { padding-top: 0; border-bottom: 1px solid var(--line); margin-bottom: 0.8rem; }
+main nav button.alarm { background: var(--err-bg); border-color: var(--err); color: var(--err); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 h2 { font-size: 1.05rem; color: var(--text-hi); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.8rem; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin-bottom: 0.8rem; }

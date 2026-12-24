@@ -7,6 +7,7 @@
 #include "hue/HueIntegration.h"
 #include "tado/TadoIntegration.h"
 #include "tuya/TuyaIntegration.h"
+#include "FakeHttp.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -99,38 +100,6 @@ private:
     }
 };
 
-// Faux serveur HTTP pour le pont Hue et le cloud Tado : une reponse par route.
-class FakeHttp : public QTcpServer {
-public:
-    QHash<QByteArray, QByteArray> routes;   // "METHODE /chemin" -> corps JSON
-    QList<QByteArray> seen;                 // "METHODE /chemin corps"
-
-    FakeHttp() {
-        connect(this, &QTcpServer::newConnection, this, [this]() {
-            QTcpSocket* s = nextPendingConnection();
-            connect(s, &QTcpSocket::readyRead, this, [this, s]() {
-                const QByteArray buf = s->property("buf").toByteArray() + s->readAll();
-                s->setProperty("buf", buf);
-                const int end = buf.indexOf("\r\n\r\n");
-                const int at = buf.toLower().indexOf("content-length:");
-                const int length = at < 0 ? 0 : buf.mid(at + 15, buf.indexOf("\r\n", at) - at - 15)
-                                                    .trimmed().toInt();
-                if (end < 0 || buf.size() < end + 4 + length)
-                    return;
-                const QList<QByteArray> line = buf.left(buf.indexOf("\r\n")).split(' ');
-                const QByteArray route = line.value(0) + ' ' + line.value(1);
-                seen << route + ' ' + buf.mid(end + 4);
-                const QByteArray body = routes.value(route, "{}");
-                s->write("HTTP/1.1 " + QByteArray(routes.contains(route) ? "200 OK" : "404 No")
-                         + "\r\nContent-Type: application/json\r\nContent-Length: "
-                         + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
-                s->disconnectFromHost();
-            });
-        });
-    }
-    QString base() const { return "http://127.0.0.1:" + QString::number(serverPort()); }
-};
-
 template <typename F> bool waitFor(F done, int ms = 8000) {
     QElapsedTimer t;
     t.start();
@@ -191,7 +160,8 @@ int main(int argc, char** argv) {
     Hub hub(dir.path());
     hub.add(new TuyaIntegration(dir.filePath("tuya.json"), false));
     hub.add(new HueIntegration(dir.filePath("hue.json")));
-    hub.add(new TadoIntegration(dir.filePath("tado.json"), tado.base() + "/auth", tado.base() + "/api"));
+    hub.add(new TadoIntegration(dir.filePath("tado.json"), tado.base() + "/auth", tado.base() + "/api",
+                                tado.base() + "/hops"));
     hub.start();
 
     ServiceConfig config;
@@ -216,6 +186,7 @@ int main(int argc, char** argv) {
     const QString cmd = url + "/api/v1/devices/salon.bande/commands";
     CHECK(http("POST", cmd, {{"capability", "switch"}, {"value", true}}).status == 200);
     CHECK(strip.dps.value("20").toBool());
+    CHECK(hub.find("salon.bande")->state.value("on").toBool());
     CHECK(http("POST", cmd, {{"capability", "brightness"}, {"value", 65}}).status == 200);
     CHECK(strip.dps.value("22").toInt() == 650);
     CHECK(http("POST", cmd, {{"capability", "color"}, {"value", QJsonObject{{"h", 120}, {"s", 100}}}}).status == 200);
@@ -253,6 +224,29 @@ int main(int argc, char** argv) {
     CHECK(http("POST", url + "/api/v1/devices/salon.chauffage/commands",
                {{"capability", "thermostat"}, {"value", 20.5}}).status == 200);
     CHECK(tado.seen.join('\n').contains(R"("celsius":20.5)"));
+
+    // --- Tado X : autre API, autres noms de champs ------------------------
+    tado.routes["GET /api/homes/8"] = R"({"generation":"LINE_X"})";
+    tado.routes["GET /hops/homes/8/rooms"] =
+        R"([{"id":5,"name":"Salon","sensorDataPoints":{"insideTemperature":{"value":18.5}},)"
+        R"("setting":{"power":"ON","temperature":{"value":19}},"manualControlTermination":null}])";
+    tado.routes["POST /hops/homes/8/rooms/5/manualControl"] = "{}";
+    CHECK(writeSecretFile(dir.filePath("tadox.json"), {{"refresh_token", "r"}, {"home", 8}}));
+    {
+        TadoIntegration x(dir.filePath("tadox.json"), tado.base() + "/auth", tado.base() + "/api",
+                          tado.base() + "/hops");
+        QString error;
+        const QVector<Found> rooms = x.discover(&error);
+        CHECK(rooms.size() == 1 && rooms.first().name == "Salon" && rooms.first().nativeId == "5");
+        Device d;
+        d.id = "x";
+        d.nativeId = "5";
+        const Reading r = x.read({d}).value("x");
+        CHECK(r.ok && r.state.value("temperature").toDouble() == 18.5);
+        CHECK(r.state.value("target").toDouble() == 19 && r.state.value("mode") == "schedule");
+        CHECK(x.execute(d, "thermostat", 21).ok);
+        CHECK(tado.seen.join('\n').contains(R"("value":21)"));
+    }
 
     // --- Registre, secrets, page -----------------------------------------
     CHECK(http("GET", url + "/api/v1/devices?room=salon").body.value("devices").toArray().size() == 3);

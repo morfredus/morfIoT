@@ -11,6 +11,7 @@
 #include "morfiot/Version.h"
 #include "hue/HueIntegration.h"
 #include "tado/TadoIntegration.h"
+#include "xsense/XSenseLocal.h"
 #include "tuya/TuyaIntegration.h"
 
 #include "morfbeacon/Heartbeat.h"
@@ -37,7 +38,18 @@ Service::Service(ServiceConfig config, QObject* parent)
         m_hub->add(new TadoIntegration(
             state.filePath("tado.json"),
             t.value("auth_base").toString("https://login.tado.com/oauth2"),
-            t.value("api_base").toString("https://my.tado.com/api/v2")));
+            t.value("api_base").toString("https://my.tado.com/api/v2"),
+            t.value("hops_base").toString("https://hops.tado.com")));
+    }
+
+    if (m_config.enabled("xsense")) {
+        const QJsonObject x = m_config.integrations.value("xsense").toObject();
+        auto* cloud = new XSenseIntegration(
+            state.filePath("xsense.json"),
+            x.value("api_base").toString("https://api.x-sense-iot.com"));
+        const bool linked = cloud->status().data.value("configured").toBool();
+        m_hub->add(new XSenseLocal(cloud, linked, state.absolutePath(),
+                                   static_cast<quint16>(x.value("mqtt_port").toInt(1883))));
     }
 
     m_http = new HttpServer(m_config, m_hub, state.filePath("http.port"), this);

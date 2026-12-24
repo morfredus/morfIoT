@@ -60,22 +60,6 @@ bool waitReadyReadSliced(QTcpSocket* s, int timeoutMs)
     return false;
 }
 
-bool waitConnectedSliced(QTcpSocket* s, int timeoutMs)
-{
-    QElapsedTimer t;
-    t.start();
-    while (!QThread::currentThread()->isInterruptionRequested()) {
-        const int left = timeoutMs - int(t.elapsed());
-        if (left <= 0)
-            return false;
-        if (s->waitForConnected(qMin(100, left)))
-            return true;
-        if (s->state() == QAbstractSocket::UnconnectedState)
-            return false;
-    }
-    return false;
-}
-
 void appendBE32(QByteArray& b, quint32 v)
 {
     char buf[4];
@@ -190,7 +174,10 @@ bool TuyaClient::connectAndNegotiate(int timeoutMs)
     close();
     sock_ = new QTcpSocket();
     sock_->connectToHost(host_, port_);
-    if (!waitConnectedSliced(sock_, timeoutMs)) {
+    // Une seule attente, sur le delai plein : un waitForConnected() qui expire
+    // ABANDONNE la tentative. Attendre par tranches de 100 ms revenait a refuser
+    // toute connexion un peu lente (lampe en Wi-Fi).
+    if (!sock_->waitForConnected(timeoutMs)) {
         error_ = QStringLiteral("connexion TCP impossible : ") + sock_->errorString();
         return false;
     }

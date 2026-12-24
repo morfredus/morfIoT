@@ -31,5 +31,5 @@ Les intégrations existantes ne changent pas.
 ## Ce qui est stocké
 
 Dans le dossier d'état (`/var/lib/morfsystem/morfiot`), en écriture atomique et lisible par le
-seul service : `devices.json` (registre), `tuya.json`, `hue.json`, `tado.json` (secrets), et
+seul service : `devices.json` (registre), `tuya.json`, `hue.json`, `tado.json`, `xsense*.json` (secrets), et
 `http.port` (dernier port obtenu). L'historique des mesures n'est pas du ressort de morfIoT.

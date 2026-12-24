@@ -11,6 +11,7 @@
 
 #include <QJsonArray>
 #include <QRegularExpression>
+#include <QThread>
 
 namespace morfiot {
 
@@ -73,6 +74,20 @@ Reading translate(const QJsonObject& dps, const QJsonObject& params) {
         }
     }
     return r;
+}
+
+// Une lampe en Wi-Fi peut manquer une demande de connexion, et n'accepte qu'une
+// session a la fois : reessayer avant d'annoncer un echec.
+bool openSession(TuyaClient& client) {
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        if (attempt)
+            QThread::msleep(300);
+        if (client.connectAndNegotiate(2000))
+            return true;
+        if (QThread::currentThread()->isInterruptionRequested())
+            break;
+    }
+    return false;
 }
 
 } // namespace
@@ -195,7 +210,7 @@ QHash<QString, Reading> TuyaIntegration::read(const QVector<Device>& devices) {
                               quint16(d.params.value("port").toInt(6668)));
             bool ok = false;
             QJsonObject dps;
-            if (client.connectAndNegotiate(3000))
+            if (openSession(client))
                 dps = client.queryStatus(&ok);
             if (ok)
                 r = translate(dps, d.params);
@@ -214,7 +229,7 @@ Result TuyaIntegration::execute(const Device& d, const QString& capability,
         return Result::fail(error);
     TuyaClient client(host, d.nativeId.toLatin1(), keyFor(d),
                       quint16(d.params.value("port").toInt(6668)));
-    if (!client.connectAndNegotiate(3000))
+    if (!openSession(client))
         return Result::fail(client.error());
     // L'etat actuel decide du datapoint a ecrire (lampe ou prise, blanc ou couleur).
     bool ok = false;

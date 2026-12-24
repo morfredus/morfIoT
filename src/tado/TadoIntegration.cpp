@@ -21,12 +21,30 @@ QJsonObject object(const HttpReply& r) { return QJsonDocument::fromJson(r.body).
 }
 
 TadoIntegration::TadoIntegration(QString stateFile, QString authBase, QString apiBase,
-                                 QObject* parent)
+                                 QString hopsBase, QObject* parent)
     : Integration(parent), m_stateFile(std::move(stateFile)), m_authBase(std::move(authBase)),
-      m_apiBase(std::move(apiBase)) {
+      m_apiBase(std::move(apiBase)),
+      m_hopsBase(std::move(hopsBase)) {
     const QJsonObject s = readJsonFile(m_stateFile);
     m_refresh = s.value("refresh_token").toString();
     m_home = s.value("home").toInt();
+    m_lineX = s.value("line_x").toInt(-1);
+}
+
+bool TadoIntegration::save() const {
+    return writeSecretFile(m_stateFile,
+                           {{"refresh_token", m_refresh}, {"home", m_home}, {"line_x", m_lineX}});
+}
+
+bool TadoIntegration::isLineX() {
+    if (m_lineX < 0) {
+        const HttpReply r = api("GET", m_apiBase + QStringLiteral("/homes/%1").arg(m_home));
+        if (r.status == 200) {
+            m_lineX = object(r).value("generation").toString() == QLatin1String("LINE_X") ? 1 : 0;
+            save();
+        }
+    }
+    return m_lineX == 1;
 }
 
 HttpReply TadoIntegration::token(const QByteArray& form) {
@@ -43,10 +61,10 @@ bool TadoIntegration::remember(const QJsonObject& tokens) {
     m_access = tokens.value("access_token").toString();
     m_refresh = tokens.value("refresh_token").toString(m_refresh);
     m_accessUntil = QDateTime::currentSecsSinceEpoch() + tokens.value("expires_in").toInt(600) - 30;
-    return writeSecretFile(m_stateFile, {{"refresh_token", m_refresh}, {"home", m_home}});
+    return save();
 }
 
-HttpReply TadoIntegration::api(const QByteArray& method, const QString& path,
+HttpReply TadoIntegration::api(const QByteArray& method, const QString& url,
                                const QByteArray& body) {
     if (m_refresh.isEmpty())
         return {0, {}, QStringLiteral("compte Tado non relie"), {}};
@@ -57,7 +75,7 @@ HttpReply TadoIntegration::api(const QByteArray& method, const QString& path,
             return {r.status, {}, QStringLiteral("session Tado refusee : relier a nouveau le compte"), {}};
         remember(object(r));
     }
-    QNetworkRequest req{QUrl(m_apiBase + path)};
+    QNetworkRequest req{QUrl(url)};
     req.setRawHeader("Authorization", "Bearer " + m_access.toLatin1());
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json;charset=UTF-8");
     HttpReply r = httpCall(*m_nam, method, req, body);
@@ -93,11 +111,12 @@ Result TadoIntegration::setup(const QJsonObject& request) {
                                 : QStringLiteral("liaison refusee, recommencer"));
     m_deviceCode.clear();
     remember(object(r));
-    const QJsonObject me = object(api("GET", "/me"));
+    const QJsonObject me = object(api("GET", m_apiBase + "/me"));
     m_home = me.value("homes").toArray().first().toObject().value("id").toInt();
     if (m_home == 0)
         return Result::fail(QStringLiteral("aucune maison sur ce compte Tado"));
-    if (!writeSecretFile(m_stateFile, {{"refresh_token", m_refresh}, {"home", m_home}}))
+    m_lineX = -1;   // le nouveau compte peut etre d'une autre gamme
+    if (!save())
         return Result::fail(QStringLiteral("session non enregistree : dossier d'etat en lecture seule ?"));
     return {true, {}, {{"linked", true}}};
 }
@@ -108,14 +127,16 @@ Result TadoIntegration::status() const {
 
 QVector<Found> TadoIntegration::discover(QString* error) {
     QVector<Found> out;
-    const HttpReply r = api("GET", QStringLiteral("/homes/%1/zones").arg(m_home));
+    const bool x = isLineX();
+    const HttpReply r = api("GET", x ? m_hopsBase + QStringLiteral("/homes/%1/rooms").arg(m_home)
+                                     : m_apiBase + QStringLiteral("/homes/%1/zones").arg(m_home));
     if (r.status != 200) {
         *error = r.error;
         return out;
     }
     for (const QJsonValue v : QJsonDocument::fromJson(r.body).array()) {
         const QJsonObject z = v.toObject();
-        if (z.value("type").toString() != QLatin1String("HEATING"))
+        if (!x && z.value("type").toString() != QLatin1String("HEATING"))
             continue;
         out.push_back({QString::number(z.value("id").toInt()), z.value("name").toString(),
                        QStringLiteral("thermostat"),
@@ -125,8 +146,18 @@ QVector<Found> TadoIntegration::discover(QString* error) {
 }
 
 QHash<QString, Reading> TadoIntegration::read(const QVector<Device>& devices) {
-    const HttpReply reply = api("GET", QStringLiteral("/homes/%1/zoneStates").arg(m_home));
-    const QJsonObject zones = object(reply).value("zoneStates").toObject();
+    const bool x = isLineX();
+    const HttpReply reply =
+        api("GET", x ? m_hopsBase + QStringLiteral("/homes/%1/rooms").arg(m_home)
+                     : m_apiBase + QStringLiteral("/homes/%1/zoneStates").arg(m_home));
+    // Tado X rend une liste de pieces, V3 un objet indexe par zone.
+    QJsonObject zones = object(reply).value("zoneStates").toObject();
+    for (const QJsonValue v : QJsonDocument::fromJson(reply.body).array()) {
+        const QJsonObject room = v.toObject();
+        zones.insert(QString::number(room.value("id").toInt()), room);
+    }
+    // V3 nomme les temperatures "celsius", Tado X "value".
+    const QString degrees = x ? QStringLiteral("value") : QStringLiteral("celsius");
     QHash<QString, Reading> out;
     for (const Device& d : devices) {
         Reading r;
@@ -137,18 +168,20 @@ QHash<QString, Reading> TadoIntegration::read(const QVector<Device>& devices) {
             r.ok = true;
             const QJsonObject sensors = z.value("sensorDataPoints").toObject();
             const QJsonObject setting = z.value("setting").toObject();
-            const QJsonValue temperature = sensors.value("insideTemperature").toObject().value("celsius");
+            const QJsonValue temperature = sensors.value("insideTemperature").toObject().value(degrees);
             if (temperature.isDouble())
                 r.state["temperature"] = temperature;
             const QJsonValue humidity = sensors.value("humidity").toObject().value("percentage");
             if (humidity.isDouble())
                 r.state["humidity"] = humidity;
-            const QJsonValue target = setting.value("temperature").toObject().value("celsius");
+            const QJsonValue target = setting.value("temperature").toObject().value(degrees);
             if (target.isDouble())
                 r.state["target"] = target;
             r.state["on"] = setting.value("power").toString() == QLatin1String("ON");
-            r.state["mode"] = z.value("overlayType").isString() ? "manual" : "schedule";
-            r.state["heating"] = z.value("activityDataPoints").toObject()
+            const bool manual = x ? z.value("manualControlTermination").isObject()
+                                  : z.value("overlayType").isString();
+            r.state["mode"] = manual ? "manual" : "schedule";
+            r.state["heating"] = (x ? z : z.value("activityDataPoints").toObject())
                                      .value("heatingPower").toObject().value("percentage");
         }
         out.insert(d.id, r);
@@ -157,16 +190,24 @@ QHash<QString, Reading> TadoIntegration::read(const QVector<Device>& devices) {
 }
 
 Result TadoIntegration::execute(const Device& d, const QString&, const QJsonValue& value) {
-    const QString path = QStringLiteral("/homes/%1/zones/%2/overlay").arg(m_home).arg(d.nativeId.toInt());
+    const bool x = isLineX();
+    const QString zone =
+        (x ? m_hopsBase + QStringLiteral("/homes/%1/rooms/%2")
+           : m_apiBase + QStringLiteral("/homes/%1/zones/%2"))
+            .arg(m_home).arg(d.nativeId.toInt());
     HttpReply r;
-    if (value.isNull()) {
-        r = api("DELETE", path);   // retour au programme
+    if (value.isNull()) {   // retour au programme
+        r = x ? api("POST", zone + "/resumeSchedule") : api("DELETE", zone + "/overlay");
     } else {
-        const QJsonObject overlay{
-            {"setting", QJsonObject{{"type", "HEATING"}, {"power", "ON"},
-                                    {"temperature", QJsonObject{{"celsius", value.toDouble()}}}}},
-            {"termination", QJsonObject{{"typeSkillBasedApp", "NEXT_TIME_BLOCK"}}}};
-        r = api("PUT", path, QJsonDocument(overlay).toJson(QJsonDocument::Compact));
+        QJsonObject setting{{"power", "ON"},
+                            {"temperature", QJsonObject{{x ? "value" : "celsius", value.toDouble()}}}};
+        if (!x)
+            setting["type"] = "HEATING";
+        const QJsonObject body{
+            {"setting", setting},
+            {"termination", QJsonObject{{x ? "type" : "typeSkillBasedApp", "NEXT_TIME_BLOCK"}}}};
+        r = api(x ? "POST" : "PUT", zone + (x ? "/manualControl" : "/overlay"),
+                QJsonDocument(body).toJson(QJsonDocument::Compact));
     }
     if (r.status < 200 || r.status >= 300)
         return Result::fail(r.error.isEmpty() ? QStringLiteral("commande refusee par Tado") : r.error);

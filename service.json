@@ -40,7 +40,7 @@
       "destructive": true,
       "type": "path",
       "base": "state",
-      "paths": ["devices.json", "tuya.json", "hue.json", "tado.json", "http.port"]
+      "paths": ["devices.json", "tuya.json", "hue.json", "tado.json", "xsense.json", "xsense-mqtt.json", "xsense-mqtt-seen.json", "http.port"]
     }
   ]
 }

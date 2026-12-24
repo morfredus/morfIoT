@@ -18,10 +18,19 @@
   <button data-tab="events">Événements</button>
 </nav>
 
-<main id="devices"></main>
+<main id="devices">
+  <nav id="rooms" class="sub" aria-label="Pièces"></nav>
+  <div id="list"></div>
+</main>
 
 <main id="integrations" hidden>
-  <section class="card">
+  <nav id="systems" class="sub" aria-label="Systèmes">
+    <button data-sys="tuya" class="on">Tuya</button>
+    <button data-sys="hue">Philips Hue</button>
+    <button data-sys="tado">Tado</button>
+    <button data-sys="xsense">X-Sense</button>
+  </nav>
+  <section class="card" data-system="tuya">
     <h2>Tuya</h2>
     <p>Coller le contenu du <code>devices.json</code> de tinytuya, ou les lignes
        <code>keys\…=…</code> du <code>settings.ini</code> de LanAtlas.</p>
@@ -31,7 +40,7 @@
        <button data-discover="tuya">Découvrir</button></p>
     <div data-found="tuya"></div>
   </section>
-  <section class="card">
+  <section class="card" data-system="hue" hidden>
     <h2>Philips Hue</h2>
     <p>Presser le bouton du pont, puis appairer dans les 30 secondes.</p>
     <p class="status" data-status="hue"></p>
@@ -39,7 +48,7 @@
        <button id="hue-pair">Appairer</button> <button data-discover="hue">Découvrir</button></p>
     <div data-found="hue"></div>
   </section>
-  <section class="card">
+  <section class="card" data-system="tado" hidden>
     <h2>Tado</h2>
     <p>Relier le compte, autoriser sur la page de Tado, puis confirmer ici.
        Quota serré : les zones sont relues toutes les 30 minutes.</p>
@@ -50,7 +59,25 @@
     <p id="tado-url"></p>
     <div data-found="tado"></div>
   </section>
-  <section class="card">
+  <section class="card" data-system="xsense" hidden>
+    <h2>X-Sense (capteurs)</h2>
+    <p><strong>En local (base SBS50)</strong> : dans l'application X-Sense, réglages de la base,
+       « Connect to Home Assistant », saisir ces valeurs.</p>
+    <pre id="mqtt"></pre>
+    <p><strong>Par le cloud</strong>, pour ce que la base ne publie pas, sans interface officielle. Un compte
+       dédié, avec lequel la maison est partagée, évite de déconnecter l'application du téléphone.
+       Son mot de passe n'est pas enregistré. Le cloud est relu chaque minute. Les alertes
+       restent l'affaire des capteurs et de l'application X-Sense.</p>
+    <p class="status" data-status="xsense"></p>
+    <form id="xsense">
+      <input name="email" type="email" placeholder="Adresse du compte" required aria-label="Adresse du compte">
+      <input name="password" type="password" placeholder="Mot de passe" required aria-label="Mot de passe">
+      <button>Relier le compte</button>
+      <button type="button" data-discover="xsense">Découvrir</button>
+    </form>
+    <div data-found="xsense"></div>
+  </section>
+  <section class="card" data-system="tuya" hidden>
     <h2>Ajouter un appareil Tuya à la main</h2>
     <form id="manual">
       <input name="native_id" placeholder="Device ID" required aria-label="Device ID">

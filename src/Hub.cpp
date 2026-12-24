@@ -20,6 +20,23 @@ namespace morfiot {
 namespace {
 constexpr int kMaxEvents = 500;
 qint64 now() { return QDateTime::currentSecsSinceEpoch(); }
+
+void applyCommand(QJsonObject& state, const QString& capability, const QJsonValue& value) {
+    if (capability == QLatin1String("switch")) {
+        state["on"] = value;
+    } else if (capability == QLatin1String("thermostat")) {
+        if (!value.isNull()) {
+            state["target"] = value;
+            state["on"] = true;
+        }
+    } else {
+        state[capability] = value;
+        if (capability == QLatin1String("color"))
+            state["mode"] = "color";
+        else if (capability == QLatin1String("color_temperature"))
+            state["mode"] = "white";
+    }
+}
 }
 
 Hub::Hub(QString stateDir, QObject* parent)
@@ -115,6 +132,9 @@ void Hub::refresh(Slot& slot) {
                      d->error = r.error;
                      continue;
                  }
+                 // Une alarme qui se declenche merite sa propre ligne au journal.
+                 if (r.state.value("alarm").toBool() && !d->state.value("alarm").toBool())
+                     event("alarm", d->ref, {});
                  if (!d->reachable)
                      event("reachable", d->ref, {});
                  else if (d->state != r.state)
@@ -258,7 +278,12 @@ void Hub::command(const QString& refOrId, const QString& capability, const QJson
     const Device copy = *d;
     post(slot,
          [i, copy, capability, value]() { return i->execute(copy, capability, value); },
-         [this, copy, capability, done](const Result& r) {
+         [this, copy, capability, value, done](const Result& r) {
+             // Refleter tout de suite la commande acceptee : sinon la page relit
+             // l'ancien etat et le bouton renvoie le meme ordre au clic suivant.
+             Device* target = r.ok ? mutableFind(copy.id) : nullptr;
+             if (target)
+                 applyCommand(target->state, capability, value);
              event(r.ok ? "command" : "command_failed", copy.ref,
                    r.ok ? capability : capability + " : " + r.error);
              if (m_slots.contains(copy.integration))

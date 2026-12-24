@@ -2,7 +2,7 @@
 
 *Read in another language: **English** (this document) · [Français](README.fr.md).*
 
-[![Version](https://img.shields.io/badge/version-0.1.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.3.0-blue)](CHANGELOG.md)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
 ![Qt](https://img.shields.io/badge/Qt-6-41CD52?logo=qt)
 ![Build](https://img.shields.io/badge/CMake-3.21+-064F8C?logo=cmake)
@@ -19,9 +19,10 @@ protocols. It communicates and does not automate: no scenes, schedules or rules.
 |---|---|---|
 | Tuya (LAN, protocol 3.5) | lights, LED strips, plugs | protocol taken from LanAtlas; this build, no |
 | Philips Hue (local API v2) | bridge lights | no |
-| Tado V3 (cloud) | zone thermostats | no |
+| tado V3 and X (cloud) | zone or room thermostats | tado X: discovery |
+| X-Sense (local through the SBS50 base, cloud as a complement) | sensors, read only | no |
 
-Matter and Tado X are not supported. Every integration is tested against a fake device, which
+Matter is not supported. Every integration is tested against a fake device, which
 proves the logic, not the behaviour of a real firmware.
 
 ## Build
@@ -41,7 +42,8 @@ sudo ./service.py install
 ```
 
 Then open `http://<machine>:8796/`, tab **Intégrations**: import Tuya local keys, pair the Hue
-bridge after pressing its button, or link a Tado account.
+bridge after pressing its button, link a Tado account, point the X-Sense SBS50 base at morfIoT's MQTT server (values shown in the X-Sense card),
+optionally link an X-Sense account (the password is not stored).
 
 ## Limits
 
@@ -49,6 +51,14 @@ bridge after pressing its button, or link a Tado account.
   send commands.
 - Heating setpoints are bounded to 5-25 °C.
 - Tado rate limits requests: zones are read every 30 minutes.
+- Local X-Sense: plain MQTT on port 1883, as the base station requires. States are repeated every
+  15 minutes; a silent sensor is reported absent after 35. Water detectors and Wi-Fi devices without
+  a base station do not go this way. Pairing sensors stays in the X-Sense app.
+- The X-Sense cloud is optional and read separately: when it is down, local readings are not delayed.
+- The X-Sense cloud has no official API: the integration follows
+  [python-xsense](https://github.com/theosnel/python-xsense) and may break without notice. Values
+  are read every minute, this is not an alarm system. Cameras are not supported.
+- The page is plain HTTP: a typed password crosses the local network unencrypted.
 
 ## Documentation
 

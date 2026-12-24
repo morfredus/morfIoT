@@ -6,6 +6,7 @@
   "integrations": {
     "tuya": { "enabled": true },
     "hue": { "enabled": true },
-    "tado": { "enabled": true }
+    "tado": { "enabled": true },
+    "xsense": { "enabled": true, "mqtt_port": 1883 }
   }
 }

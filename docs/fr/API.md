@@ -32,7 +32,7 @@ secrets ne sont jamais servis. `address` (adresse IP) est présent pour un
 | `color_temperature` | 2000 à 6500 (kelvins) | `color_temperature` |
 | `color` | `{"h": 0-360, "s": 0-100}` | `color`, `mode` |
 | `thermostat` | 5 à 25 (°C), ou `null` = programme | `target`, `mode`, `heating` |
-| `sensor` | aucune (lecture) | `temperature`, `humidity` |
+| `sensor` | aucune (lecture) | `temperature`, `humidity`, `alarm`, `co_ppm`, `battery_level` (0 à 3, cloud), `battery_low` ou `battery_percent` (local), `fault`, `muted`, `end_of_life` |
 
 ## Routes
 
@@ -55,7 +55,7 @@ La réponse à une commande arrive après la réponse de l'appareil : `{"ok": tr
 `{"ok": false, "error": "..."}`. L'état rafraîchi suit à la lecture suivante.
 
 Les événements (500 au plus, en mémoire, remis à zéro au redémarrage) ont les genres `added`,
-`updated`, `removed`, `reachable`, `unreachable`, `state`, `command`, `command_failed`. Un
+`updated`, `removed`, `reachable`, `unreachable`, `state`, `alarm`, `command`, `command_failed`. Un
 `last_seq` inférieur au dernier connu signale un redémarrage.
 
 ## Erreurs

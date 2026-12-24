@@ -10,6 +10,7 @@
 
 const $ = (sel, root = document) => root.querySelector(sel);
 let tab = 'devices';
+let room = '';
 
 async function api(path, method = 'GET', body) {
   const res = await fetch('/api/v1' + path, {
@@ -22,12 +23,29 @@ async function api(path, method = 'GET', body) {
   return data;
 }
 
-function say(text) { $('#message').textContent = text || ''; }
+function say(text, failed = false) {
+  const node = $('#message');
+  node.textContent = text || '';
+  node.classList.toggle('err', failed);
+}
 
-// Execute une action et affiche son erreur au lieu de l'avaler.
+let pressed = null;
+document.addEventListener('click', (e) => { pressed = e.target.closest('button'); }, true);
+
+// Execute une action et affiche son erreur au lieu de l'avaler. Le bouton presse
+// clignote tant que l'appareil n'a pas repondu.
 async function run(action, done) {
+  const button = pressed;
+  pressed = null;
+  button?.classList.add('busy');
   say('…');
-  try { await action(); say(done || ''); } catch (e) { say(e.message); }
+  try {
+    await action();
+    say(done || '');
+  } catch (e) {
+    say(e.message, true);
+  }
+  button?.classList.remove('busy');
 }
 
 function el(tag, props = {}, ...children) {
@@ -79,7 +97,7 @@ function card(d) {
   if (d.error) box.append(el('p', { className: 'error' }, d.error));
   if (has('switch')) {
     box.append(el('p', {}, el('button', {
-      className: s.on ? 'on' : '', onclick: () => control(d, 'switch', !s.on),
+      className: s.on ? 'switch on' : 'switch', ariaPressed: String(!!s.on), onclick: () => control(d, 'switch', !s.on),
     }, s.on ? 'Allumé' : 'Éteint')));
   }
   if (has('brightness'))
@@ -96,6 +114,18 @@ function card(d) {
   if (s.temperature !== undefined)
     box.append(el('p', {}, `Température : ${s.temperature} °C` +
       (s.humidity !== undefined ? ` · humidité ${s.humidity} %` : '')));
+  if (s.alarm !== undefined)
+    box.append(el('p', {}, el('span', { className: 'badge ' + (s.alarm ? 'err' : 'ok') },
+      s.alarm ? 'ALARME' : 'pas d’alarme')));
+  if (s.co_ppm !== undefined) box.append(el('p', {}, `CO : ${s.co_ppm} ppm`));
+  if (s.battery_level !== undefined)
+    box.append(el('p', { className: 'info' }, `Pile : ${s.battery_level}/3`));
+  if (s.battery_low !== undefined)
+    box.append(el('p', { className: s.battery_low ? 'error' : 'info' },
+      s.battery_low ? 'Pile faible' : 'Pile correcte'));
+  if (s.fault) box.append(el('p', { className: 'error' }, 'Capteur en défaut'));
+  if (s.muted) box.append(el('p', { className: 'info' }, 'Sirène en sourdine'));
+  if (s.end_of_life) box.append(el('p', { className: 'error' }, 'Capteur en fin de vie'));
   if (has('thermostat')) {
     const input = el('input', { type: 'number', min: 5, max: 25, step: 0.5, value: s.target ?? 19 });
     box.append(el('label', {}, 'Consigne (°C)', input),
@@ -125,22 +155,30 @@ function card(d) {
 
 async function renderDevices() {
   const { devices } = await api('/devices');
-  const root = $('#devices');
+  const root = $('#list');
+  if (root.querySelector('.busy')) return;
   // Ne pas reconstruire la page pendant une saisie.
   if (root.contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
   if (root.querySelector('details[open]')) return;
   const rooms = new Map();
   for (const d of devices) {
-    const room = d.room || 'Sans pièce';
-    if (!rooms.has(room)) rooms.set(room, []);
-    rooms.get(room).push(d);
+    const name = d.room || 'Sans pièce';
+    if (!rooms.has(name)) rooms.set(name, []);
+    rooms.get(name).push(d);
   }
-  root.replaceChildren(...[...rooms].sort().flatMap(([room, list]) => [
-    el('h2', {}, room),
-    el('div', { className: 'grid' }, ...list.map(card)),
-  ]));
+  const names = [...rooms.keys()].sort();
+  if (!rooms.has(room)) room = names[0] || '';
+  // Une alarme doit se voir meme depuis l'onglet d'une autre piece.
+  $('#rooms').replaceChildren(...names.map((name) => {
+    const alarm = rooms.get(name).some((d) => d.state?.alarm);
+    return el('button', {
+      className: [name === room && 'on', alarm && 'alarm'].filter(Boolean).join(' '),
+      onclick: () => { room = name; document.activeElement.blur(); root.replaceChildren(); refresh(); },
+    }, (alarm ? '⚠ ' : '') + name);
+  }));
+  root.replaceChildren(el('div', { className: 'grid' }, ...(rooms.get(room) || []).map(card)));
   if (!devices.length)
-    root.append(el('p', {}, 'Aucun équipement. Configurer une intégration, puis Découvrir.'));
+    root.replaceChildren(el('p', {}, 'Aucun équipement. Configurer une intégration, puis Découvrir.'));
 }
 
 async function renderStatus() {
@@ -151,6 +189,14 @@ async function renderStatus() {
       node.textContent = i.configured
         ? 'Configuré' + (i.keys ? ` (${i.keys} clés)` : '')
         : 'Pas encore configuré';
+    if (i.mqtt) {
+      const m = i.mqtt;
+      $('#mqtt').textContent = m.error || [
+        `Adresse : ${m.addresses.join(' ou ')}`, `Port : ${m.port}`,
+        `Utilisateur : ${m.user}`, `Mot de passe : ${m.password}`,
+        m.connected ? 'Base connectée' : 'Base non connectée',
+        ...m.devices.map((d) => `${d.model || d.id} : ${d.entities.join(', ')}`)].join('\n');
+    }
   }
 }
 
@@ -188,14 +234,25 @@ async function discover(name) {
 
 const setup = (name, body) => api(`/integrations/${name}/setup`, 'POST', body);
 
-document.querySelectorAll('nav button').forEach((b) => {
+document.querySelectorAll('nav button[data-tab]').forEach((b) => {
   b.onclick = () => {
     tab = b.dataset.tab;
-    document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll('nav button[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('main').forEach((m) => { m.hidden = m.id !== tab; });
     say('');
     if (tab === 'integrations') renderStatus().catch((e) => say(e.message));
     else refresh();
+  };
+});
+
+document.querySelectorAll('[data-sys]').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('[data-sys]').forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll('[data-system]').forEach((s) => {
+      s.hidden = s.dataset.system !== b.dataset.sys;
+    });
+    say('');
+    renderStatus().catch((e) => say(e.message));
   };
 });
 
@@ -227,6 +284,15 @@ $('#tado-confirm').onclick = () => run(async () => {
   await renderStatus();
 }, 'Compte relié');
 
+$('#xsense').onsubmit = (e) => {
+  e.preventDefault();
+  run(async () => {
+    await setup('xsense', Object.fromEntries(new FormData(e.target)));
+    e.target.reset();
+    await renderStatus();
+  }, 'Compte relié');
+};
+
 $('#manual').onsubmit = (e) => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
@@ -241,4 +307,8 @@ $('#manual').onsubmit = (e) => {
 
 fetch('/status').then((r) => r.json()).then((s) => { $('#version').textContent = 'v' + s.version; });
 refresh();
-setInterval(() => { if (tab === 'devices' && !document.hidden) refresh(); }, 5000);
+setInterval(() => {
+  if (document.hidden) return;
+  if (tab === 'devices') refresh();
+  if (tab === 'integrations') renderStatus().catch((e) => say(e.message));
+}, 5000);
