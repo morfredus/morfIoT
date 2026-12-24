@@ -97,6 +97,37 @@ int main(int argc, char** argv) {
     r = x.read({d}).value("d1");
     CHECK(r.ok && !r.state.value("alarm").toBool());
 
+    // Format groupe des thermometres et detecteurs d'eau (messages releves sur
+    // une SBS50 reelle) : la config indique le sujet et la cle.
+    auto grouped = [&](const QByteArray& id, const QByteArray& entity, const QByteArray& config) {
+        const QByteArray n = "SBS50AB12_" + id;
+        base.write(packet(0x30, str("homeassistant/sensor/" + n + '/' + n + '_' + entity + "/config")
+            + R"({"state_topic":"xsense/sbs50/)" + n + R"(/state",)" + config + '}'));
+    };
+    auto state = [&](const QByteArray& id, const QByteArray& json) {
+        base.write(packet(0x30, str("xsense/sbs50/SBS50AB12_" + id + "/state") + json));
+    };
+    state("00000001", R"({"online":true,"temperature":17.3,"humidity":60.8,"batteryLow":true,)"
+                      R"("temperatureMax":35,"alarmEnabled":true})");
+    grouped("00000001", "temperature", R"("device_class":"temperature","value_template":"{{ value_json.temperature }}")");
+    grouped("00000001", "temp_max", R"("device_class":"temperature","value_template":"{{ value_json.temperatureMax }}")");
+    grouped("00000001", "temp_alarm", R"("value_template":"{{ 'ON' if value_json.alarmEnabled else 'OFF' }}")");
+    grouped("00000001", "battery_low", R"("device_class":"battery","payload_on":"ON","value_template":"{{ 'ON' if value_json.batteryLow else 'OFF' }}")");
+    grouped("00000006", "water_leak", R"("device_class":"moisture","payload_on":"ON","value_template":"{{ 'ON' if value_json.waterLeak else 'OFF' }}")");
+    state("00000006", R"({"online":true,"waterLeak":true})");
+    state("00000007", R"({"online":false})");
+    spin(300);
+    Device t = d, w = d, off = d;
+    t.id = "t";   t.nativeId = "00000001";
+    w.id = "w";   w.nativeId = "00000006";
+    off.id = "o"; off.nativeId = "00000007";
+    const auto all = x.read({t, w, off});
+    CHECK(all.value("t").state.value("temperature").toDouble() == 17.3);
+    CHECK(all.value("t").state.value("battery_low").toBool());
+    CHECK(!all.value("t").state.contains("alarm"));
+    CHECK(all.value("w").state.value("alarm").toBool());
+    CHECK(!all.value("o").ok && all.value("o").error.startsWith("capteur hors ligne"));
+
     base.abort();                          // coupure : testament "offline"
     spin(300);
     r = x.read({d}).value("d1");

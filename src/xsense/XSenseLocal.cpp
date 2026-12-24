@@ -65,7 +65,9 @@ quint16 XSenseLocal::mqttPort() const { return m_broker ? m_broker->port() : 0; 
 
 // Sujets utiles :
 //   homeassistant/<composant>/<noeud>/<noeud>_<entite>/config | state
+//   xsense/sbs50/<noeud>/state            message groupe (thermometres, eau)
 //   xsense/sbs50/SBS50<serie>/availability
+// La config d'une entite dit ou lire sa valeur (state_topic) et sous quelle cle.
 void XSenseLocal::receive(const QString& topic, const QByteArray& payload) {
     if (m_seenTopics.contains(topic) || m_seenTopics.size() < 500) {
         const bool isNew = !m_seenTopics.contains(topic);
@@ -75,39 +77,60 @@ void XSenseLocal::receive(const QString& topic, const QByteArray& payload) {
             writeSecretFile(m_stateDir + "/xsense-mqtt-seen.json", m_seenTopics);
     }
     const QStringList parts = topic.split(u'/');
-    if (parts.size() == 4 && parts[0] == "xsense" && parts[3] == "availability") {
-        m_stations[parts[2]] = QString::fromUtf8(payload).trimmed();
+    auto isNode = [](const QString& s) { return s.startsWith(kStation) && s.contains(u'_'); };
+    auto node = [this](const QString& id) -> Node* {
+        if (!m_nodes.contains(id) && m_nodes.size() >= kMaxNodes)
+            return nullptr;
+        Node& n = m_nodes[id];
+        n.seen = epoch();
+        return &n;
+    };
+
+    if (parts.size() == 4 && parts[0] == "xsense") {
+        if (parts[3] == "availability") {
+            m_stations[parts[2]] = QString::fromUtf8(payload).trimmed();
+        } else if (parts[3] == "state" && isNode(parts[2])) {
+            if (Node* n = node(parts[2])) {
+                n->payloads[topic] = payload;
+                n->online = QJsonDocument::fromJson(payload).object().value("online").toBool(true);
+            }
+        }
         return;
     }
-    if (parts.size() != 5 || parts[0] != "homeassistant" || !parts[2].startsWith(kStation)
-        || !parts[2].contains(u'_') || !parts[3].startsWith(parts[2] + u'_'))
+    if (parts.size() != 5 || parts[0] != "homeassistant" || !isNode(parts[2])
+        || !parts[3].startsWith(parts[2] + u'_'))
         return;
-    if (!m_nodes.contains(parts[2]) && m_nodes.size() >= kMaxNodes)
+    Node* n = node(parts[2]);
+    if (!n)
         return;
-    Node& node = m_nodes[parts[2]];
-    node.seen = epoch();
-    Entity& entity = node.entities[parts[3].mid(parts[2].size() + 1)];
+    const QString id = parts[3].mid(parts[2].size() + 1);
     if (parts[4] == "state") {
-        entity.payload = payload;
-        entity.known = true;
+        n->payloads[topic] = payload;
+        Entity& entity = n->entities[id];
+        if (entity.topic.isEmpty())
+            entity.topic = topic;
     } else if (parts[4] == "config") {
         const QJsonObject c = QJsonDocument::fromJson(payload).object();
+        Entity& entity = n->entities[id];
         entity.deviceClass = c.value("device_class").toString();
         entity.on = c.value("payload_on").toString();
-        // Les gabarits de la base sont de la forme {{ value_json.status }}.
+        entity.topic = c.value("state_topic").toString();
+        // Deux formes de gabarit : {{ value_json.x }} et
+        // {{ 'ON' if value_json.x else 'OFF' }}.
         static const QRegularExpression field(QStringLiteral("value_json\\.(\\w+)"));
-        entity.field = field.match(c.value("value_template").toString()).captured(1);
+        const QString form = c.value("value_template").toString();
+        entity.field = field.match(form).captured(1);
+        entity.ternary = form.contains(QLatin1String(" if "));
         const QString model = c.value("device").toObject().value("model").toString();
         if (!model.isEmpty())
-            node.model = model;
+            n->model = model;
     }
 }
 
 Reading XSenseLocal::local(const Device& d) const {
     Reading r;
     const QString station = kStation + d.params.value("station_sn").toString();
-    const QString key = station + u'_' + d.nativeId;
-    const auto node = m_nodes.constFind(key);
+    const auto node = m_nodes.constFind(station + u'_' + d.nativeId);
     if (node == m_nodes.constEnd() || epoch() - node->seen > kSilence) {
         r.error = QStringLiteral("aucun message recent de la base");
         return r;
@@ -116,43 +139,53 @@ Reading XSenseLocal::local(const Device& d) const {
         r.error = QStringLiteral("base hors ligne");
         return r;
     }
+    if (!node->online) {
+        r.error = QStringLiteral("capteur hors ligne");
+        return r;
+    }
     for (auto it = node->entities.constBegin(); it != node->entities.constEnd(); ++it) {
         const Entity& e = it.value();
-        if (!e.known)
+        const QByteArray payload = node->payloads.value(e.topic);
+        if (payload.isEmpty())
             continue;
-        const QJsonObject json = QJsonDocument::fromJson(e.payload).object();
+        const QJsonObject json = QJsonDocument::fromJson(payload).object();
         const QJsonValue v = json.value(e.field.isEmpty() ? QStringLiteral("status") : e.field);
-        const QString value = v.isString() ? v.toString()
+        if (v.isUndefined() && !e.field.isEmpty())
+            continue;
+        const QString value = e.ternary ? (v.toBool() ? QStringLiteral("ON") : QStringLiteral("OFF"))
+                              : v.isString() ? v.toString()
                               : v.isDouble() ? QString::number(v.toDouble())
-                              : QString::fromUtf8(e.payload).trimmed();
-        const bool on = value.compare(e.on.isEmpty() ? QStringLiteral("Detected") : e.on,
-                                      Qt::CaseInsensitive) == 0;
+                              : QString::fromUtf8(payload).trimmed();
+        auto is = [&](const char* fallback) {
+            return value.compare(e.on.isEmpty() ? QString::fromLatin1(fallback) : e.on,
+                                 Qt::CaseInsensitive) == 0;
+        };
         bool number = false;
         const double n = value.toDouble(&number);
+        // Par identifiant, pas par classe : les seuils de reglage (temp_min,
+        // humidity_max, temp_alarm) partagent les classes des mesures.
         const QString& id = it.key();
         if (id == "online") {
             if (value.compare(QLatin1String("Offline"), Qt::CaseInsensitive) == 0) {
                 r.error = QStringLiteral("capteur hors ligne");
                 return r;
             }
-        } else if (id.endsWith("alarm") || e.deviceClass == "moisture") {
-            r.state["alarm"] = on || r.state.value("alarm").toBool();
+        } else if (id == "smokealarm" || id == "coalarm" || id == "heatalarm"
+                   || e.deviceClass == "moisture") {
+            r.state["alarm"] = is("Detected") || r.state.value("alarm").toBool();
         } else if (id.endsWith("fault")) {
-            r.state["fault"] = value.compare(QLatin1String("Fault"), Qt::CaseInsensitive) == 0
-                               || r.state.value("fault").toBool();
+            r.state["fault"] = is("Fault") || r.state.value("fault").toBool();
         } else if (id == "lifeend") {
-            r.state["end_of_life"] = value.compare(QLatin1String("EOL"), Qt::CaseInsensitive) == 0;
+            r.state["end_of_life"] = is("EOL");
         } else if (id == "muted") {
-            r.state["muted"] = value.compare(QLatin1String("Muted"), Qt::CaseInsensitive) == 0;
-        } else if (e.deviceClass == "temperature" && number) {
-            r.state["temperature"] = n;
-        } else if (e.deviceClass == "humidity" && number) {
-            r.state["humidity"] = n;
-        } else if (id == "battery" || e.deviceClass == "battery") {
+            r.state["muted"] = is("Muted");
+        } else if ((id == "temperature" || id == "humidity") && number) {
+            r.state[id] = n;
+        } else if (id == "battery" || id == "battery_low") {
             if (number)
                 r.state["battery_percent"] = n;
             else
-                r.state["battery_low"] = value.compare(QLatin1String("Low"), Qt::CaseInsensitive) == 0;
+                r.state["battery_low"] = is("Low");
         } else if (id == "co_ppm" && number) {
             r.state["co_ppm"] = n;
         }

@@ -3,6 +3,14 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [semantic versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-24
+
+### Fixed
+
+- Thermometers and water detectors are now read locally: the SBS50 publishes them as one grouped
+  message per device (`xsense/sbs50/<device>/state`), which was ignored.
+- A low battery reported in that format would have been read as fine.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

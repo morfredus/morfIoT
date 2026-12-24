@@ -47,8 +47,15 @@ public:
     void    receive(const QString& topic, const QByteArray& payload);
 
 private:
-    struct Entity { QString deviceClass, field, on; QByteArray payload; bool known = false; };
-    struct Node { QString model; qint64 seen = 0; QHash<QString, Entity> entities; };
+    // `topic` : ou lire la valeur. `field` : sa cle quand le message est un objet.
+    struct Entity { QString deviceClass, field, on, topic; bool ternary = false; };
+    struct Node {
+        QString model;
+        qint64  seen = 0;
+        bool    online = true;
+        QHash<QString, Entity>     entities;
+        QHash<QString, QByteArray> payloads;   // par sujet d'etat
+    };
 
     Reading local(const Device& d) const;
     void    refreshCloud(const QVector<Device>& devices);
