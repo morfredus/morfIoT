@@ -3,6 +3,14 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [semantic versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- `scene` capability. Hue: the scenes stored in the bridge (recalling one acts on its whole room or
+  zone) and the light effects; scenes sharing a name carry their room or zone. Tuya: white ambiances, colour ambiances, and animations for
+  addressable strips. The admin page shows them in a drop-down list.
+
 ## [0.5.1] - 2026-12-24
 
 ### Fixed

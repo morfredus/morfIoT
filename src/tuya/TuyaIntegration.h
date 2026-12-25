@@ -6,6 +6,7 @@
 
 #pragma once
 #include "morfiot/Integration.h"
+#include <QSet>
 #include <QMutex>
 
 class TuyaListener;
@@ -42,6 +43,7 @@ private:
     TuyaListener*   m_listener = nullptr;
     mutable QMutex  m_mutex;      // accept() est appele depuis le fil principal
     QJsonObject     m_keys;       // deviceId -> local key
+    QSet<QString>   m_logged;     // appareils dont les datapoints sont deja au journal
 };
 
 } // namespace morfiot

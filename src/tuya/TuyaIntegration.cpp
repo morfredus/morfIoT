@@ -39,6 +39,58 @@ QString hsvHex(int h, int s, int v) {
         .arg(qBound(0, v, 1000), 4, 16, QLatin1Char('0'));
 }
 
+// Tuya n'a pas de liste de scenes interrogeable en local : le catalogue est ici.
+// Ambiances blanches (K, %), ambiances couleur (teinte, %, %) et animations de bande
+// adressable, rejouees telles qu'enregistrees par l'application Tuya (datapoint 56).
+struct White { const char* id; const char* name; int kelvin, percent; };
+constexpr White kWhites[] = {{"lecture", "Lecture", 4000, 80},  {"detente", "Détente", 2700, 45},
+                             {"travail", "Travail", 5500, 100}, {"veilleuse", "Veilleuse", 2700, 5}};
+struct Tint { const char* id; const char* name; int hue, sat, value; };
+constexpr Tint kTints[] = {{"coucher", "Coucher de soleil", 20, 90, 50},
+                           {"ocean", "Océan", 195, 90, 60}, {"foret", "Forêt", 120, 80, 45}};
+struct Animation { const char* id; const char* name; const char* data; };
+constexpr Animation kAnimations[] = {
+    {"islandais", "Bleu islandais", "ARkKVFRgAABkALEsAAAAAGQAwGQAAAAA"},
+    {"lagon", "Vert lagon", "ARYKZGRgAABkAJJfAAAAAGQAxmAAAAAA"},
+    {"multicolore", "Multicolore", "ARcDXl5gAABkADgvAAAAAGQAHlwAAAAAZADVRQAAAABkARpkAAAAAA=="},
+    {"couleurs", "Couleurs mêlées", "ARgCZGTgAABkALI5AAAAAGQBCmQAAAAAZAEtZAAAAABkAT9kAAAAAA=="}};
+
+// La longueur ou le nombre de pixels n'existent que sur les bandes adressables ; le
+// datapoint 56 lui-meme (binaire) n'est pas rendu par la lecture locale.
+bool isAddressable(const QJsonObject& dps) {
+    return dps.contains(QStringLiteral("53")) || dps.contains(QStringLiteral("47"));
+}
+
+QJsonArray tuyaScenes(const QJsonObject& dps) {
+    QJsonArray out;
+    auto add = [&out](const char* id, const char* name) {
+        out.append(QJsonObject{{"id", QString::fromUtf8(id)}, {"name", QString::fromUtf8(name)}});
+    };
+    if (dps.contains(kTemp))
+        for (const White& w : kWhites) add(w.id, w.name);
+    if (dps.contains(kColour))
+        for (const Tint& t : kTints) add(t.id, t.name);
+    if (isAddressable(dps) && dps.contains(kColour))   // animations en couleur : pas sur une bande blanche
+        for (const Animation& a : kAnimations) add(a.id, a.name);
+    return out;
+}
+
+QJsonObject sceneDps(const QString& id, const Kelvin& k) {
+    for (const White& w : kWhites)
+        if (id == QLatin1String(w.id))
+            return {{kPower, true}, {kMode, "white"}, {kBright, qMax(10, w.percent * 10)},
+                    {kTemp, qBound(0, qRound((w.kelvin - k.min) * 1000.0 / (k.max - k.min)), 1000)}};
+    for (const Tint& t : kTints)
+        if (id == QLatin1String(t.id))
+            return {{kPower, true}, {kMode, "colour"},
+                    {kColour, hsvHex(t.hue, t.sat * 10, t.value * 10)}};
+    for (const Animation& a : kAnimations)
+        if (id == QLatin1String(a.id))
+            return {{kPower, true}, {kMode, "scene"},
+                    {QStringLiteral("56"), QString::fromLatin1(a.data)}};
+    return {};
+}
+
 Reading translate(const QJsonObject& dps, const QJsonObject& params) {
     Reading r;
     r.ok = true;
@@ -72,6 +124,11 @@ Reading translate(const QJsonObject& dps, const QJsonObject& params) {
             if (colour)   // en mode couleur, l'intensite est le V de la couleur
                 r.state["brightness"] = qRound(hex.mid(8, 4).toInt(nullptr, 16) / 10.0);
         }
+    }
+    const QJsonArray scenes = tuyaScenes(dps);
+    if (!scenes.isEmpty()) {
+        r.capabilities << QStringLiteral("scene");
+        r.state["scenes"] = scenes;
     }
     return r;
 }
@@ -212,6 +269,13 @@ QHash<QString, Reading> TuyaIntegration::read(const QVector<Device>& devices) {
             QJsonObject dps;
             if (openSession(client))
                 dps = client.queryStatus(&ok);
+            if (ok && !m_logged.contains(d.id)) {
+                // Une fois par appareil : les numeros des reglages qu'il declare (sans les
+                // valeurs), pour comprendre ce qu'un modele inconnu sait faire.
+                m_logged.insert(d.id);
+                qInfo("morfIoT/tuya : %s declare les datapoints %s", qUtf8Printable(d.ref),
+                      qUtf8Printable(dps.keys().join(u' ')));
+            }
             if (ok)
                 r = translate(dps, d.params);
             else
@@ -239,7 +303,9 @@ Result TuyaIntegration::execute(const Device& d, const QString& capability,
 
     const bool light = now.contains(kPower);
     QJsonObject dps;
-    if (capability == QLatin1String("switch")) {
+    if (capability == QLatin1String("scene")) {
+        dps = sceneDps(value.toString(), Kelvin(d.params));
+    } else if (capability == QLatin1String("switch")) {
         dps[light ? kPower : kPlug] = value.toBool();
     } else if (capability == QLatin1String("brightness")) {
         const int raw = qBound(10, qRound(value.toDouble() * 10), 1000);

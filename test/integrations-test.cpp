@@ -144,6 +144,12 @@ int main(int argc, char** argv) {
         R"({"errors":[],"data":[{"id":"l1","metadata":{"name":"Plafond"},"on":{"on":true},)"
         R"("dimming":{"brightness":40},"color_temperature":{"mirek":370},"color":{"xy":{"x":0.64,"y":0.33}}}]})";
     hue.routes["PUT /clip/v2/resource/light/l1"] = R"({"errors":[],"data":[]})";
+    hue.routes["GET /clip/v2/resource/scene"] =
+        R"({"errors":[],"data":[{"id":"sc1","metadata":{"name":"Relax"},"actions":[{"target":{"rid":"l1"}}]},)"
+        R"({"id":"sc2","metadata":{"name":"Ailleurs"},"actions":[{"target":{"rid":"autre"}}]},)"
+        R"({"id":"sc3","metadata":{"name":"Relax"},"group":{"rid":"z1"},"actions":[{"target":{"rid":"autre"}}]}]})";
+    hue.routes["GET /clip/v2/resource/zone"] = R"({"errors":[],"data":[{"id":"z1","metadata":{"name":"Étage"}}]})";
+    hue.routes["PUT /clip/v2/resource/scene/sc1"] = R"({"errors":[],"data":[]})";
     FakeHttp tado;
     CHECK(tado.listen(QHostAddress::LocalHost));
     tado.routes["POST /auth/device_authorize"] =
@@ -192,6 +198,19 @@ int main(int argc, char** argv) {
     CHECK(http("POST", cmd, {{"capability", "color"}, {"value", QJsonObject{{"h", 120}, {"s", 100}}}}).status == 200);
     CHECK(strip.dps.value("21").toString() == "colour");
     CHECK(http("POST", cmd, {{"capability", "brightness"}, {"value", 101}}).status == 400);
+    // Scenes Tuya : ambiances selon les datapoints, commande en une seule ecriture.
+    auto scene = [](const QString& id) { return QJsonObject{{"capability", "scene"}, {"value", id}}; };
+    CHECK(waitFor([&]() { return hub.find("salon.bande")->capabilities.contains("scene"); }));
+    CHECK(http("POST", cmd, scene("detente")).status == 200);
+    CHECK(strip.dps.value("21").toString() == "white" && strip.dps.value("22").toInt() == 450);
+    // Bande non adressable : pas d'animation, et rien n'est envoye.
+    CHECK(http("POST", cmd, scene("lagon")).status == 400);
+    strip.dps.insert("53", 39);
+    CHECK(waitFor([&]() { return hub.find("salon.bande")->state.value("scenes").toArray()
+        .contains(QJsonObject{{"id", "lagon"}, {"name", "Vert lagon"}}); }, 15000));
+    CHECK(http("POST", cmd, scene("lagon")).status == 200);
+    CHECK(strip.dps.value("21").toString() == "scene");
+    CHECK(!strip.dps.value("56").toString().isEmpty());
     // Ecriture venue d'une page tierce : refusee, rien n'est envoye a l'appareil.
     CHECK(http("POST", cmd, {{"capability", "switch"}, {"value", false}}, "http://evil.test").status == 403);
     CHECK(strip.dps.value("20").toBool());
@@ -210,6 +229,11 @@ int main(int argc, char** argv) {
     CHECK(http("POST", url + "/api/v1/devices/salon.plafond/commands",
                {{"capability", "brightness"}, {"value", 80}}).status == 200);
     CHECK(hue.seen.join('\n').contains(R"({"dimming":{"brightness":80}})"));
+    CHECK(hub.find("salon.plafond")->state.value("scenes").toArray().size() == 1);
+    const QString plafond = url + "/api/v1/devices/salon.plafond/commands";
+    CHECK(http("POST", plafond, {{"capability", "scene"}, {"value", "sc1"}}).status == 200);
+    CHECK(hue.seen.join('\n').contains("PUT /clip/v2/resource/scene/sc1"));
+    CHECK(http("POST", plafond, {{"capability", "scene"}, {"value", "sc2"}}).status == 400);
 
     // --- Tado ------------------------------------------------------------
     const QString tadoSetup = url + "/api/v1/integrations/tado/setup";

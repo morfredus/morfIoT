@@ -25,6 +25,7 @@ namespace morfiot {
 //   color_temperature  entier 2000..6500 (kelvins)
 //   color              { "h": 0..360, "s": 0..100 }
 //   thermostat         consigne 5..25 (degres C), ou null = programme de l'appareil
+//   scene              identifiant pris dans state.scenes ([{ "id", "name" }])
 //   sensor             lecture seule
 struct Device {
     QString     id;           // UUID stable, jamais reutilise
@@ -134,6 +135,11 @@ inline QString checkCommand(const Device& d, const QString& capability, const QJ
     else if (capability == QLatin1String("color"))
         ok = within(value.toObject().value("h"), 0, 360)
              && within(value.toObject().value("s"), 0, 100);
+    else if (capability == QLatin1String("scene")) {
+        // Seules les scenes annoncees par l'appareil : rien d'autre n'atteint le fabricant.
+        for (const QJsonValue s : d.state.value("scenes").toArray())
+            ok = ok || (value.isString() && s.toObject().value("id") == value);
+    }
     else if (capability == QLatin1String("thermostat"))
         ok = value.isNull() || within(value, 5, 25);
     return ok ? QString() : QStringLiteral("out_of_range");

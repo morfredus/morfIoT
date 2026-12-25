@@ -2,7 +2,7 @@
 
 *Read in another language: **English** (this document) · [Français](README.fr.md).*
 
-[![Version](https://img.shields.io/badge/version-0.5.1-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.6.0-blue)](CHANGELOG.md)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
 ![Qt](https://img.shields.io/badge/Qt-6-41CD52?logo=qt)
 ![Build](https://img.shields.io/badge/CMake-3.21+-064F8C?logo=cmake)
@@ -17,8 +17,8 @@ protocols. It communicates and does not automate: no scenes, schedules or rules.
 
 | Integration | Scope | Proven on real hardware |
 |---|---|---|
-| Tuya (LAN, protocol 3.5) | lights, LED strips, plugs | protocol taken from LanAtlas; this build, no |
-| Philips Hue (local API v2) | bridge lights | no |
+| Tuya (LAN, protocol 3.5) | lights, LED strips, plugs, ambiances and animations | white light; addressable strip and colour, no |
+| Philips Hue (local API v2) | bridge lights, scenes and effects | colour light |
 | tado V3 and X (cloud) | zone or room thermostats | tado X: discovery |
 | X-Sense (local through the SBS50 base, cloud as a complement) | sensors, read only | STH51, XS01-M, SWS0A |
 

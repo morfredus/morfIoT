@@ -32,7 +32,12 @@ secrets ne sont jamais servis. `address` (adresse IP) est présent pour un
 | `color_temperature` | 2000 à 6500 (kelvins) | `color_temperature` |
 | `color` | `{"h": 0-360, "s": 0-100}` | `color`, `mode` |
 | `thermostat` | 5 à 25 (°C), ou `null` = programme | `target`, `mode`, `heating` |
+| `scene` | un `id` de `state.scenes` | `scenes` : `[{ "id", "name" }]` |
 | `sensor` | aucune (lecture) | `temperature`, `humidity`, `alarm`, `co_ppm`, `battery_level` (0 à 3, cloud), `battery_low` ou `battery_percent` (local), `fault`, `muted`, `end_of_life` |
+
+Scènes : celles du pont Hue (le rappel agit sur toute leur pièce ou zone) et les effets de la
+lampe ; pour Tuya, des ambiances selon les réglages de la lampe, et des animations sur les bandes
+adressables. La liste vient toujours de `state.scenes` : ne pas la supposer.
 
 ## Routes
 

@@ -111,6 +111,13 @@ function card(d) {
     input.onchange = () => control(d, 'color', hexToHs(input.value));
     box.append(el('label', {}, 'Couleur', input));
   }
+  if (has('scene')) {
+    const list = el('select', {}, el('option', { value: '' }, 'Choisir...'),
+      ...(s.scenes || []).map((scene) => el('option', { value: scene.id }, scene.name)));
+    // Rendre le focus : une liste qui le garde bloquerait la relecture de la page.
+    list.onchange = () => { const id = list.value; list.value = ''; list.blur(); control(d, 'scene', id); };
+    box.append(el('label', {}, 'Scène', list));
+  }
   if (s.temperature !== undefined)
     box.append(el('p', {}, `Température : ${s.temperature} °C` +
       (s.humidity !== undefined ? ` · humidité ${s.humidity} %` : '')));

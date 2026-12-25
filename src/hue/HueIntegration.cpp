@@ -14,6 +14,15 @@
 namespace morfiot {
 
 namespace {
+// Effets propres aux lampes Hue, proposes a cote des scenes du pont.
+QString effectName(const QString& effect) {
+    static const QHash<QString, QString> names{
+        {"no_effect", "Sans effet"}, {"candle", "Bougie"}, {"fire", "Feu de cheminée"},
+        {"prism", "Prisme"}, {"sparkle", "Scintillement"}, {"opal", "Opale"},
+        {"glisten", "Reflets"}, {"underwater", "Sous l'eau"}, {"cosmos", "Cosmos"},
+        {"sunbeam", "Rayon de soleil"}, {"enchant", "Enchantement"}};
+    return names.value(effect, effect);
+}
 double toLinear(double c) {
     return c > 0.04045 ? std::pow((c + 0.055) / 1.055, 2.4) : c / 12.92;
 }
@@ -112,6 +121,36 @@ bool HueIntegration::lights(QHash<QString, Reading>* out, QVector<Found>* found,
         *error = reply.error.isEmpty() ? QStringLiteral("reponse inattendue du pont") : reply.error;
         return false;
     }
+    // Scenes du pont, rangees par lampe concernee. Rappeler une scene agit sur toute sa
+    // piece ou zone, comme dans l'application Hue. Sans reponse, les lampes restent pilotables.
+    QHash<QString, QJsonArray> scenes;
+    const QJsonArray all = QJsonDocument::fromJson(call("GET", "/clip/v2/resource/scene").body)
+                               .object().value("data").toArray();
+    // Une meme scene existe souvent dans la piece et dans une zone : le nom du groupe les
+    // distingue, et seulement dans ce cas.
+    QHash<QString, int> twins;
+    for (const QJsonValue v : all)
+        ++twins[v.toObject().value("metadata").toObject().value("name").toString()];
+    QHash<QString, QString> groups;
+    if (std::any_of(twins.cbegin(), twins.cend(), [](int n) { return n > 1; })) {
+        for (const char* kind : {"room", "zone"}) {
+            const QString path = QStringLiteral("/clip/v2/resource/") + QLatin1String(kind);
+            for (const QJsonValue g : QJsonDocument::fromJson(call("GET", path).body)
+                                          .object().value("data").toArray())
+                groups.insert(g.toObject().value("id").toString(),
+                              g.toObject().value("metadata").toObject().value("name").toString());
+        }
+    }
+    for (const QJsonValue v : all) {
+        const QJsonObject s = v.toObject();
+        QString name = s.value("metadata").toObject().value("name").toString();
+        const QString group = groups.value(s.value("group").toObject().value("rid").toString());
+        if (twins.value(name) > 1 && !group.isEmpty())
+            name += " (" + group + ")";
+        const QJsonObject scene{{"id", s.value("id")}, {"name", name}};
+        for (const QJsonValue a : s.value("actions").toArray())
+            scenes[a.toObject().value("target").toObject().value("rid").toString()].append(scene);
+    }
     for (const QJsonValue v : doc.object().value("data").toArray()) {
         const QJsonObject l = v.toObject();
         const QString id = l.value("id").toString();
@@ -136,6 +175,13 @@ bool HueIntegration::lights(QHash<QString, Reading>* out, QVector<Found>* found,
             int h = 0, s = 0;
             xyToHueSat({xy.value("x").toDouble(), xy.value("y").toDouble()}, &h, &s);
             r.state["color"] = QJsonObject{{"h", h}, {"s", s}};
+        }
+        QJsonArray offered = scenes.value(id);
+        for (const QJsonValue e : l.value("effects").toObject().value("effect_values").toArray())
+            offered.append(QJsonObject{{"id", "fx:" + e.toString()}, {"name", effectName(e.toString())}});
+        if (!offered.isEmpty()) {
+            r.capabilities << QStringLiteral("scene");
+            r.state["scenes"] = offered;
         }
         if (out)
             out->insert(id, r);
@@ -168,7 +214,12 @@ QHash<QString, Reading> HueIntegration::read(const QVector<Device>& devices) {
 Result HueIntegration::execute(const Device& d, const QString& capability,
                                const QJsonValue& value) {
     QJsonObject body;
-    if (capability == QLatin1String("switch")) {
+    const QString scene = value.toString();
+    if (capability == QLatin1String("scene") && scene.startsWith(QLatin1String("fx:"))) {
+        body["effects"] = QJsonObject{{"effect", scene.mid(3)}};
+    } else if (capability == QLatin1String("scene")) {
+        body["recall"] = QJsonObject{{"action", "active"}};
+    } else if (capability == QLatin1String("switch")) {
         body["on"] = QJsonObject{{"on", value.toBool()}};
     } else if (capability == QLatin1String("brightness")) {
         body["dimming"] = QJsonObject{{"brightness", value.toDouble()}};
@@ -180,7 +231,8 @@ Result HueIntegration::execute(const Device& d, const QString& capability,
                                       value.toObject().value("s").toDouble());
         body["color"] = QJsonObject{{"xy", QJsonObject{{"x", xy.x()}, {"y", xy.y()}}}};
     }
-    const HttpReply reply = call("PUT", "/clip/v2/resource/light/" + d.nativeId,
+    const QString target = body.contains("recall") ? "scene/" + scene : "light/" + d.nativeId;
+    const HttpReply reply = call("PUT", "/clip/v2/resource/" + target,
                                  QJsonDocument(body).toJson(QJsonDocument::Compact));
     const QJsonArray errors = QJsonDocument::fromJson(reply.body).object().value("errors").toArray();
     if (!errors.isEmpty())
