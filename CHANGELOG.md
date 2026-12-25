@@ -3,6 +3,12 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [semantic versioning](https://semver.org/).
 
+## [0.7.1] - 2026-12-25
+
+### Fixed
+
+- morfBeacon 0.9.1: a service moved to another port returns to its preferred port once it is free.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added
