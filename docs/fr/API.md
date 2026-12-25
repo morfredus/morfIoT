@@ -39,6 +39,10 @@ Scènes : celles du pont Hue (le rappel agit sur toute leur pièce ou zone) et l
 lampe ; pour Tuya, des ambiances selon les réglages de la lampe, et des animations sur les bandes
 adressables. La liste vient toujours de `state.scenes` : ne pas la supposer.
 
+Caméras : la commande `{"capability": "refresh", "value": true}` relit l'image tout de suite, sans
+réveiller la caméra. `state.image` est la dernière image connue, `state.event_image` celle du
+dernier événement, chacune avec son heure (`image_time`, `event_image_time`).
+
 ## Routes
 
 | Route | Rôle |
@@ -49,6 +53,7 @@ adressables. La liste vient toujours de `state.scenes` : ne pas la supposer.
 | `PATCH /api/v1/devices/{ref}` | `name`, `room`, `ref`, `type`, `params` (fusionnés) |
 | `DELETE /api/v1/devices/{ref}` | retirer |
 | `POST /api/v1/devices/{ref}/commands` | `{"capability": "brightness", "value": 65}` |
+| `POST /api/v1/devices/{ref}/live` | caméra : ticket du direct (WebRTC), à courte durée |
 | `GET /api/v1/events?since=N` | `{"events": [...], "last_seq": M}` |
 | `GET /api/v1/integrations` | état de configuration |
 | `POST /api/v1/integrations/{nom}/setup` | identifiants, appairage |

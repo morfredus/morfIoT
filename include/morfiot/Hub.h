@@ -40,6 +40,8 @@ public:
     QString updateDevice(const QString& refOrId, const QJsonObject& patch);
     QString removeDevice(const QString& refOrId);
 
+    // Ticket du direct d'une camera (data), demande au fabricant.
+    void live(const QString& refOrId, const Done& done);
     void command(const QString& refOrId, const QString& capability, const QJsonValue& value,
                  const Done& done);
     void setup(const QString& integration, const QJsonObject& request, const Done& done);

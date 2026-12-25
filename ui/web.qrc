@@ -3,5 +3,7 @@
         <file>index.html</file>
         <file>app.js</file>
         <file>styles.css</file>
+        <file>live.html</file>
+        <file>live.js</file>
     </qresource>
 </RCC>

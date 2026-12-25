@@ -15,3 +15,10 @@ intégration propriétaire (tado, Tuya, Hue, X-Sense).
 - Sinon, fusion proposée et confirmée à la main : jamais sur la seule ressemblance des noms.
 - Le chemin local passe avant le cloud ; les capacités absentes d'un chemin viennent de l'autre.
 - `ref`, nom et pièce restent ceux de l'équipement existant.
+
+## After the camera live view works
+
+- [ ] Optional password protecting camera images, live view and thermostat settings
+  (morfDesktop has to support it too).
+- [ ] Turn the "Integrations" menu into a configuration menu.
+- [ ] Rename the "Events" tab to a journal, keep it bounded, add export and clear.

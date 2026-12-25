@@ -2,7 +2,7 @@
 
 *Read in another language: **English** (this document) · [Français](README.fr.md).*
 
-[![Version](https://img.shields.io/badge/version-0.6.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.7.0-blue)](CHANGELOG.md)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
 ![Qt](https://img.shields.io/badge/Qt-6-41CD52?logo=qt)
 ![Build](https://img.shields.io/badge/CMake-3.21+-064F8C?logo=cmake)
@@ -48,7 +48,14 @@ optionally link an X-Sense account (the password is not stored).
 ## Cameras
 
 X-Sense cameras are read through the X-Sense cloud: latest thumbnail, last motion, 24 h count and
-battery. No local stream exists and there is no live view; reading does not wake the camera.
+battery. No local stream exists; reading does not wake the camera. The image can be refreshed, and
+you choose between the latest one and the latest event one (refreshing does not take a new photo).
+
+**Live view** (`live.html#<ref>`): the browser talks WebRTC with the camera through the X-Sense
+signalling server; morfIoT only supplies the short-lived ticket, without the account token. It
+plays inside the camera card, can go full screen,
+wakes the camera (battery), stops after one minute, needs Internet and relies on an unofficial
+protocol. Like the rest of the page, anyone on the LAN can open it.
 
 ## Alerts
 
@@ -68,7 +75,7 @@ morfNotify nothing blocks. `"alerts": {"enabled": false}` turns them off.
 - The X-Sense cloud is optional and read separately: when it is down, local readings are not delayed.
 - The X-Sense cloud has no official API: the integration follows
   [python-xsense](https://github.com/theosnel/python-xsense) and may break without notice. Values
-  are read every minute, this is not an alarm system. Cameras are not supported.
+  are read every minute, this is not an alarm system.
 - The page is plain HTTP: a typed password crosses the local network unencrypted.
 
 ## Documentation

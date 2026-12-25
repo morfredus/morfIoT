@@ -27,6 +27,7 @@ namespace morfiot {
 //   thermostat         consigne 5..25 (degres C), ou null = programme de l'appareil
 //   scene              identifiant pris dans state.scenes ([{ "id", "name" }])
 //   sensor             lecture seule
+//   refresh            relire l'image tout de suite (tout equipement params.camera)
 struct Device {
     QString     id;           // UUID stable, jamais reutilise
     QString     ref;          // reference lisible et stable ("salon.lampe")
@@ -120,6 +121,9 @@ inline QString uniqueRef(const QString& room, const QString& name, const QString
 // Controle d'une commande avant tout envoi a l'appareil. Rend un code d'erreur
 // stable, vide si la commande est acceptable.
 inline QString checkCommand(const Device& d, const QString& capability, const QJsonValue& value) {
+    // Pas une capacite enregistree : les cameras deja ajoutees l'auraient manquee.
+    if (capability == QLatin1String("refresh") && d.params.value("camera").toBool())
+        return {};
     if (!d.capabilities.contains(capability) || capability == QLatin1String("sensor"))
         return QStringLiteral("unsupported_capability");
     auto within = [](const QJsonValue& v, double min, double max) {

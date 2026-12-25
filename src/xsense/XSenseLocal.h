@@ -38,8 +38,22 @@ public:
     Result  status() const override;
     QVector<Found> discover(QString* error) override;
     QHash<QString, Reading> read(const QVector<Device>& devices) override;
-    Result  execute(const Device&, const QString&, const QJsonValue&) override {
-        return Result::fail(QStringLiteral("capteur en lecture seule"));
+    // Deux commandes, pour les cameras : "refresh" force la relecture du cloud,
+    // "live" demande le ticket du direct.
+    Result  execute(const Device& device, const QString& capability, const QJsonValue&) override {
+        if (capability == QLatin1String("live") && m_linked) {
+            Result result;
+            QMetaObject::invokeMethod(m_cloud, [this, &result, &device, &capability]() {
+                result = m_cloud->execute(device, capability, {});
+            }, Qt::BlockingQueuedConnection);
+            return result;
+        }
+        if (capability != QLatin1String("refresh"))
+            return Result::fail(QStringLiteral("capteur en lecture seule"));
+        if (!m_linked)
+            return Result::fail(QStringLiteral("compte X-Sense non relie"));
+        m_cloudAsked = 0;
+        return {};
     }
     int     pollSeconds() const override { return 2; }
 

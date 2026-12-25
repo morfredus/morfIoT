@@ -41,9 +41,8 @@ public:
     Result  status() const override;
     QVector<Found> discover(QString* error) override;
     QHash<QString, Reading> read(const QVector<Device>& devices) override;
-    Result  execute(const Device&, const QString&, const QJsonValue&) override {
-        return Result::fail(QStringLiteral("capteur en lecture seule"));
-    }
+    // "live" sur une camera : ticket du direct (XSenseCamera.cpp). Rien d'autre.
+    Result  execute(const Device& device, const QString& capability, const QJsonValue&) override;
     int     pollSeconds() const override { return 60; }
 
 private:

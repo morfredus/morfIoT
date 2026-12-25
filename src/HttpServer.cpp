@@ -148,7 +148,9 @@ void HttpServer::route(QTcpSocket* sock, const QByteArray& method, const QByteAr
         const QHash<QString, QPair<QString, QByteArray>> assets{
             {"/", {":/web/index.html", "text/html"}},
             {"/app.js", {":/web/app.js", "text/javascript"}},
-            {"/styles.css", {":/web/styles.css", "text/css"}}};
+            {"/styles.css", {":/web/styles.css", "text/css"}},
+            {"/live.html", {":/web/live.html", "text/html"}},
+            {"/live.js", {":/web/live.js", "text/javascript"}}};
         if (assets.contains(path)) {
             QFile f(assets[path].first);
             if (f.open(QIODevice::ReadOnly))
@@ -185,6 +187,8 @@ void HttpServer::route(QTcpSocket* sock, const QByteArray& method, const QByteAr
     } else if (resource == "devices" && action == "commands" && method == "POST") {
         return m_hub->command(id, request.value("capability").toString(), request.value("value"),
                               replyLater(sock));
+    } else if (resource == "devices" && action == "live" && method == "POST") {
+        return m_hub->live(id, replyLater(sock));
     } else if (resource == "events" && get) {
         return json(sock, 200, m_hub->eventsSince(query.queryItemValue("since").toLongLong()));
     } else if (resource == "integrations" && parts.size() == 3 && get) {

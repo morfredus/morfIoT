@@ -113,6 +113,30 @@ QJsonObject XSenseIntegration::cameraCall(const QString& node, const QString& en
     return {};
 }
 
+Result XSenseIntegration::execute(const Device& device, const QString& capability,
+                                  const QJsonValue&) {
+    if (capability != QLatin1String("live") || !device.params.value("camera").toBool())
+        return Result::fail(QStringLiteral("capteur en lecture seule"));
+    const QString node = device.params.value("node").toString();
+    QString ignored;   // reveil facultatif : le ticket dira si la camera repond
+    cameraCall(node, QStringLiteral("/device/wakeupDevice"),
+               {{"serialNumber", device.nativeId}}, &ignored);
+    QString error;
+    QJsonObject ticket = cameraCall(node, QStringLiteral("/device/getWebrtcTicket"),
+                                    {{"serialNumber", device.nativeId},
+                                     {"verifyDormancyStatus", true}}, &error);
+    if (ticket.value("signalServer").toString().isEmpty())
+        return Result::fail(error.isEmpty() ? QStringLiteral("cameras X-Sense : pas de ticket")
+                                            : error);
+    // Ne transmettre a la page que ce qu'il lui faut : la reponse porte aussi un
+    // jeton d'acces au compte video, qui ne doit pas sortir de morfIoT.
+    QJsonObject needed{{"serialNumber", device.nativeId}};
+    for (const char* key : {"signalServer", "groupId", "role", "id", "traceId", "time", "sign",
+                            "iceServer"})
+        needed[QLatin1String(key)] = ticket.value(QLatin1String(key));
+    return {true, {}, needed};
+}
+
 void XSenseIntegration::findCameras(const QStringList& nodes, QVector<Found>* out) {
     for (const QString& node : nodes) {
         QString error;
@@ -142,6 +166,7 @@ void XSenseIntegration::findCameras(const QStringList& nodes, QVector<Found>* ou
 
 void XSenseIntegration::readCameras(const QVector<Device>& cameras, QHash<QString, Reading>* out) {
     QHash<QString, QJsonArray> lists;
+    QHash<QString, QJsonArray> pushes;
     QHash<QString, QString> errors;
     for (const Device& camera : cameras) {
         const QString node = camera.params.value("node").toString();
@@ -173,7 +198,26 @@ void XSenseIntegration::readCameras(const QVector<Device>& cameras, QHash<QStrin
             QString image = info.value("thumbImgUrl").toString();
             qint64 imageTime = seconds(info.value("thumbImgTime"));
 
+            // Derniere image poussee par la camera, parfois plus recente que la vignette.
+            if (!pushes.contains(node)) {
+                QString ignored;   // facultatif : la vignette reste en repli
+                pushes.insert(node, list(cameraCall(node, QStringLiteral("/device/devicePushImage"),
+                                                    {}, &ignored)));
+            }
+            for (const QJsonValue v : pushes.value(node)) {
+                const QJsonObject p = v.toObject();
+                const qint64 when = seconds(p.value("lastPushTime"));
+                const QString url = p.value("lastPushImageUrl").toString();
+                if (p.value("serialNumber").toString() == camera.nativeId && when >= imageTime
+                    && !url.isEmpty()) {
+                    image = url;
+                    imageTime = when;
+                }
+            }
+
             QString error;
+            QString eventImage;
+            qint64 eventTime = 0;
             const QJsonArray events = list(cameraCall(
                 node, QStringLiteral("/library/newselectlibrary/event"),
                 {{"startTimestamp", double(epoch() - 86400)}, {"endTimestamp", double(epoch())},
@@ -190,15 +234,24 @@ void XSenseIntegration::readCameras(const QVector<Device>& cameras, QHash<QStrin
                 qint64 when = seconds(e.value("timestamp"));
                 if (!when)
                     when = seconds(e.value("startTime"));
+                const QString url = e.value("imageUrl").toString();
+                if (when >= eventTime && url.startsWith(QLatin1String("http"))) {
+                    eventImage = url;
+                    eventTime = when;
+                }
                 if (when < last)
                     continue;
                 last = when;
                 const QString kind = e.contains("videoEvent") ? e.value("videoEvent").toString()
                                                               : e.value("tags").toString();
                 r.state["motion"] = kind;
-                if (when >= imageTime && !e.value("imageUrl").toString().isEmpty()) {
-                    image = e.value("imageUrl").toString();
-                    imageTime = when;
+            }
+            if (!eventImage.isEmpty()) {
+                r.state["event_image"] = eventImage;
+                r.state["event_image_time"] = double(eventTime);
+                if (eventTime >= imageTime) {
+                    image = eventImage;
+                    imageTime = eventTime;
                 }
             }
             if (error.isEmpty())

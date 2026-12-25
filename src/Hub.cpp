@@ -22,6 +22,8 @@ constexpr int kMaxEvents = 500;
 qint64 now() { return QDateTime::currentSecsSinceEpoch(); }
 
 void applyCommand(QJsonObject& state, const QString& capability, const QJsonValue& value) {
+    if (capability == QLatin1String("refresh"))
+        return;   // rien a memoriser : la relecture suit
     if (capability == QLatin1String("switch")) {
         state["on"] = value;
     } else if (capability == QLatin1String("thermostat")) {
@@ -297,6 +299,19 @@ void Hub::command(const QString& refOrId, const QString& capability, const QJson
                  m_slots[copy.integration].nextRead = 0;   // relire l'etat reel
              done(r);
          });
+}
+
+void Hub::live(const QString& refOrId, const Done& done) {
+    const Device* d = find(refOrId);
+    if (!d)
+        return done(Result::fail(QStringLiteral("unknown_device")));
+    if (!d->params.value("camera").toBool() || !m_slots.contains(d->integration))
+        return done(Result::fail(QStringLiteral("unsupported_capability")));
+    Integration* i = m_slots[d->integration].integration;
+    const Device copy = *d;
+    event("command", copy.ref, "live");
+    post(m_slots[d->integration],
+         [i, copy]() { return i->execute(copy, QStringLiteral("live"), {}); }, done);
 }
 
 void Hub::setup(const QString& integration, const QJsonObject& request, const Done& done) {

@@ -10,7 +10,8 @@
 
 const $ = (sel, root = document) => root.querySelector(sel);
 let tab = 'devices';
-let room = '';
+let live = '';   // ref de la camera dont le direct joue dans sa carte
+let room = localStorage.getItem('room') || '';
 
 async function api(path, method = 'GET', body) {
   const res = await fetch('/api/v1' + path, {
@@ -90,6 +91,7 @@ function hexToHs(hex) {
 function card(d) {
   const s = d.state || {}, has = (c) => d.capabilities.includes(c);
   const box = el('section', { className: 'card device' });
+  box.dataset.ref = d.ref;
   box.append(el('h3', {}, d.name),
     el('p', { className: 'info' }, `${d.ref} · ${d.integration}`,
       el('span', { className: 'badge ' + (d.reachable ? 'ok' : 'err') },
@@ -124,14 +126,45 @@ function card(d) {
   if (s.alarm !== undefined)
     box.append(el('p', {}, el('span', { className: 'badge ' + (s.alarm ? 'err' : 'ok') },
       s.alarm ? 'ALARME' : 'pas d’alarme')));
-  if (s.image) {
-    const img = el('img', { className: 'snapshot', src: s.image, referrerPolicy: 'no-referrer',
+  // Au choix quand elles different : la derniere image ou celle du dernier evenement.
+  const two = s.image && s.event_image && s.event_image_time !== s.image_time;
+  const onEvent = two && localStorage.getItem(`image:${d.id}`) === 'event';
+  const src = onEvent ? s.event_image : s.image;
+  const time = onEvent ? s.event_image_time : s.image_time;
+  if (two) {
+    const pick = el('select', {}, el('option', { value: 'last' }, 'Dernière image'),
+      el('option', { value: 'event' }, 'Dernier événement'));
+    pick.value = onEvent ? 'event' : 'last';
+    pick.onchange = () => { localStorage.setItem(`image:${d.id}`, pick.value); pick.blur(); refresh(); };
+    box.append(el('label', {}, 'Image', pick));
+  }
+  const playing = live === d.ref;
+  if (playing) {
+    // Meme page que le direct en grand, a la taille de la carte.
+    const frame = el('iframe', { className: 'live', src: `live.html?embed#${encodeURIComponent(d.ref)}`,
+      title: `Direct de ${d.name}` });
+    frame.allow = 'autoplay; fullscreen';
+    box.append(frame);
+  } else if (src) {
+    const img = el('img', { className: 'snapshot', src, referrerPolicy: 'no-referrer',
       alt: `Dernière image de ${d.name}` });
     img.onerror = () => img.replaceWith(el('p', { className: 'info' }, 'Image indisponible'));
-    box.append(el('a', { href: s.image, target: '_blank', rel: 'noopener noreferrer' }, img));
-    if (s.image_time)
+    box.append(el('a', { href: src, target: '_blank', rel: 'noopener noreferrer' }, img));
+    if (time)
       box.append(el('p', { className: 'info' },
-        `Image du ${new Date(s.image_time * 1000).toLocaleString()}`));
+        `Image du ${new Date(time * 1000).toLocaleString()}`));
+  }
+  if (has('camera')) {
+    const again = el('button', {}, 'Actualiser l’image');
+    again.onclick = () => control(d, 'refresh', true);
+    const toggle = el('button', {}, playing ? 'Revenir à l’image' : 'Direct');
+    toggle.onclick = () => showLive(playing ? '' : d.ref);
+    box.append(again, ' ', toggle);
+    if (playing) {
+      const full = el('button', {}, 'En grand');
+      full.onclick = () => box.querySelector('iframe').requestFullscreen();
+      box.append(' ', full);
+    }
   }
   if (s.motion_count !== undefined)
     box.append(el('p', {}, s.motion_time
@@ -181,7 +214,8 @@ async function renderDevices() {
   const root = $('#list');
   if (root.querySelector('.busy')) return;
   // Ne pas reconstruire la page pendant une saisie.
-  if (root.contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
+  if (root.contains(document.activeElement)
+      && !['BUTTON', 'IFRAME'].includes(document.activeElement.tagName)) return;
   if (root.querySelector('details[open]')) return;
   const rooms = new Map();
   for (const d of devices) {
@@ -196,13 +230,33 @@ async function renderDevices() {
     const alarm = rooms.get(name).some((d) => d.state?.alarm);
     return el('button', {
       className: [name === room && 'on', alarm && 'alarm'].filter(Boolean).join(' '),
-      onclick: () => { room = name; document.activeElement.blur(); root.replaceChildren(); refresh(); },
+      onclick: () => { room = name; localStorage.setItem('room', room); document.activeElement.blur(); live = ''; root.replaceChildren(); refresh(); },
     }, (alarm ? '⚠ ' : '') + name);
   }));
+  // Pendant un direct, ne pas deplacer sa carte (la video repartirait de zero) : ne
+  // rafraichir que les autres.
+  if (live && root.querySelector('iframe.live')) {
+    const nodes = [...root.querySelectorAll('.device')];
+    for (const d of rooms.get(room) || []) {
+      const node = nodes.find((n) => n.dataset.ref === d.ref);
+      if (node && d.ref !== live) node.replaceWith(card(d));
+    }
+    return;
+  }
   root.replaceChildren(el('div', { className: 'grid' }, ...(rooms.get(room) || []).map(card)));
   if (!devices.length)
     root.replaceChildren(el('p', {}, 'Aucun équipement. Configurer une intégration, puis Découvrir.'));
 }
+
+// Un seul direct a la fois : il reveille la camera et tire sur sa batterie.
+function showLive(ref) {
+  live = ref;
+  $('#list').replaceChildren();
+  refresh();
+}
+window.addEventListener('message', (e) => {
+  if (e.origin === location.origin && e.data === 'live-end') showLive('');
+});
 
 async function renderStatus() {
   const { integrations } = await api('/integrations');
@@ -261,6 +315,8 @@ const setup = (name, body) => api(`/integrations/${name}/setup`, 'POST', body);
 document.querySelectorAll('nav button[data-tab]').forEach((b) => {
   b.onclick = () => {
     tab = b.dataset.tab;
+    localStorage.setItem('tab', tab);
+    if (live) { live = ''; $('#list').replaceChildren(); }
     document.querySelectorAll('nav button[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('main').forEach((m) => { m.hidden = m.id !== tab; });
     say('');
@@ -271,6 +327,7 @@ document.querySelectorAll('nav button[data-tab]').forEach((b) => {
 
 document.querySelectorAll('[data-sys]').forEach((b) => {
   b.onclick = () => {
+    localStorage.setItem('system', b.dataset.sys);
     document.querySelectorAll('[data-sys]').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('[data-system]').forEach((s) => {
       s.hidden = s.dataset.system !== b.dataset.sys;
@@ -330,6 +387,13 @@ $('#manual').onsubmit = (e) => {
 };
 
 fetch('/status').then((r) => r.json()).then((s) => { $('#version').textContent = 'v' + s.version; });
+// Apres un rechargement, revenir ou l'on etait : onglet, piece et systeme.
+[['sys', 'system'], ['tab', 'tab']].forEach(([attribute, key]) => {
+  const saved = localStorage.getItem(key);
+  const button = [...document.querySelectorAll(`[data-${attribute}]`)]
+    .find((b) => b.dataset[attribute] === saved);
+  if (button) button.click();
+});
 refresh();
 setInterval(() => {
   if (document.hidden) return;

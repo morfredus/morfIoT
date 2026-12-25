@@ -3,6 +3,17 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [semantic versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-25
+
+### Added
+
+- Live view of X-Sense cameras in the browser (WebRTC, `live.html`): morfIoT only supplies the
+  short-lived ticket. It plays inside the camera card, can go full screen, stops after one minute
+  and needs the X-Sense cloud.
+- Cameras: refresh button; `state.event_image` alongside `state.image`, with the image the camera
+  pushed last; the admin page offers the choice.
+- The admin page stays on the same tab, room and system after a reload.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added

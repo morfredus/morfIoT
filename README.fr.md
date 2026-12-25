@@ -2,7 +2,7 @@
 
 *Lire dans une autre langue : [English](README.md) · **Français** (ce document).*
 
-[![Version](https://img.shields.io/badge/version-0.6.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.7.0-blue)](CHANGELOG.md)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
 ![Qt](https://img.shields.io/badge/Qt-6-41CD52?logo=qt)
 ![Build](https://img.shields.io/badge/CMake-3.21+-064F8C?logo=cmake)
@@ -25,7 +25,7 @@ Il communique, il n'automatise pas : ni scénarios, ni plannings, ni règles.
 | Philips Hue (API locale v2) | lampes du pont, scènes et effets | lampe couleur |
 | tado V3 et X (cloud) | thermostats par zone ou pièce | tado X : découverte |
 | X-Sense (local via la base SBS50, cloud en complément) | capteurs, lecture seule | STH51, XS01-M, SWS0A |
-| Caméras X-Sense (cloud seulement) | dernière vignette et mouvements, sans direct | à batterie et panneau solaire |
+| Caméras X-Sense (cloud seulement) | vignette, mouvements et direct | à batterie et panneau solaire |
 
 Matter n'est pas géré. Chaque intégration est testée contre un faux appareil :
 cela prouve la logique, pas le comportement d'un firmware réel.

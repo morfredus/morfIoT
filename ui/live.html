@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Direct - morfIoT</title>
+<link rel="stylesheet" href="styles.css">
+<main>
+  <h1>Direct</h1>
+  <p class="info">La caméra est réveillée : le direct s'arrête seul au bout d'une minute.</p>
+  <div id="state" role="status"></div>
+  <video id="video" autoplay playsinline muted controls style="width:100%;max-width:960px;background:#000"></video>
+  <p><button id="full">En grand</button> <button id="stop">Arrêter</button> <button id="again">Relancer</button></p>
+  <details><summary>Journal de connexion</summary>
+    <pre id="log" style="white-space:pre-wrap"></pre></details>
+</main>
+<script src="live.js"></script>

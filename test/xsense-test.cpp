@@ -107,16 +107,29 @@ int main(int argc, char** argv) {
     cam.id = "c";
     cam.nativeId = "CAM1";
     cam.params = {{"camera", true}, {"node", "EU"}};
+    cloud.routes["POST /device/devicePushImage"] = R"({"result":0,"data":{"list":[)"
+        R"({"serialNumber":"CAM1","lastPushImageUrl":"https://img/push","lastPushTime":3000}]}})";
     cloud.seen.clear();
     const Reading seen = x.read({cam}).value("c");
     CHECK(seen.ok);
-    CHECK(seen.state.value("image").toString() == "https://img/new");
+    CHECK(seen.state.value("image").toString() == "https://img/push");
+    CHECK(seen.state.value("image_time").toInt() == 3000);
+    CHECK(seen.state.value("event_image").toString() == "https://img/new");
+    CHECK(seen.state.value("event_image_time").toInt() == 2000);
+    CHECK(checkCommand(cam, "refresh", true).isEmpty());
     CHECK(seen.state.value("motion").toString() == "person");
     CHECK(seen.state.value("motion_time").toInt() == 2000);
     CHECK(seen.state.value("motion_count").toInt() == 2);
     CHECK(seen.state.value("battery_low").toBool());
     CHECK(cloud.seen.join('\n').contains("\"bizCode\":\"C10101\""));
     CHECK(cloud.seen.join('\n').count("POST /ipc") == 1);
+    cloud.routes["POST /device/getWebrtcTicket"] =
+        R"({"result":0,"data":{"signalServer":"signal.example","id":"v1","sign":"s","accessToken":"secret"}})";
+    const Result ticket = x.execute(cam, "live", {});
+    CHECK(ticket.ok && ticket.data.value("serialNumber").toString() == "CAM1");
+    CHECK(ticket.data.value("signalServer").toString() == "signal.example");
+    CHECK(!ticket.data.contains("accessToken"));
+    CHECK(!x.execute(cam, "switch", true).ok);
     cloud.routes["POST /device/listuserdevices"] = R"({"result":0,"data":{"list":[{"serialNumber":"CAM1","online":0}]}})";
     CHECK(!x.read({cam}).value("c").ok);
     std::printf("xsense: OK\n");
